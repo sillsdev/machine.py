@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum, IntEnum, auto
 from io import TextIOWrapper
+from itertools import zip_longest
 from pathlib import Path, PurePath
 from typing import BinaryIO, Dict, Generator, Iterable, List, Optional, Set, TextIO, Tuple, Union, cast
 
@@ -13,6 +14,7 @@ from ..utils.file_utils import detect_encoding, detect_encoding_from_stream
 from ..utils.string_utils import is_integer, parse_integer
 from ..utils.typeshed import StrPath
 from .canon import LAST_BOOK, book_id_to_number, book_number_to_id, is_canonical
+from .constants import ORIGINAL_VERSIFICATION
 
 VERSE_RANGE_SEPARATOR = "-"
 VERSE_SEQUENCE_INDICATOR = ","
@@ -909,6 +911,20 @@ class Versification:
             if verse_ref.book_num != standard_ref.book_num:
                 return True
         return False
+
+    def is_equivalent_to(self, other: Versification) -> bool:
+        if self == other:
+            return True
+
+        for this_verse, other_verse in zip_longest(self.all_included_verses(), other.all_included_verses()):
+            if this_verse is None or other_verse is None:
+                return False
+
+            this_verse_original = this_verse.to_versification(ORIGINAL_VERSIFICATION)
+            other_verse_original = other_verse.to_versification(ORIGINAL_VERSIFICATION)
+            if this_verse_original != other_verse_original or this_verse.bbbcccvvvs != other_verse.bbbcccvvvs:
+                return False
+        return True
 
     def __eq__(self, other: Versification) -> bool:
         if self is other:
