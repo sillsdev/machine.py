@@ -111,6 +111,7 @@ class NmtEngineBuildJobBase(TranslationEngineBuildJob, ABC):
         from ..translation.llm.example_retriever_method import ExampleRetrievalMethod
         from ..translation.llm.llm_post_editor import LlmPostEditor
         from ..translation.llm.openrouter_llm_completion_client import OpenRouterLlmCompletionClient
+        from ..translation.llm.post_edit_batch_error import PostEditBatchError
         from ..translation.llm.post_edit_segment import PostEditSegment
 
         examples = []
@@ -136,13 +137,18 @@ class NmtEngineBuildJobBase(TranslationEngineBuildJob, ABC):
                         check_canceled()
                     phase_progress(ProgressStatus.from_step(completed + status.step, count))
 
-                edited = editor.post_edit_batch(segments, max_workers=4, consecutive=False, progress=report_progress)
+                try:
+                    edited = editor.post_edit_batch(
+                        segments, max_workers=4, consecutive=False, progress=report_progress
+                    )
+                except PostEditBatchError as error:
+                    edited = error.results
                 for (source, info), result in zip(draft_batch, edited, strict=True):
                     if not result.succeeded and source.strip():
                         logger.warning("Postediting failed for %s: %s", info["textId"], ", ".join(info["sourceRefs"]))
                     edited_info = cast(
                         _PostEditedPretranslationInfo,
-                        {**info, "postEditedTranslation": result.translation},
+                        {**info, "postEditedTranslation": result.translation if result.succeeded else ""},
                     )
                     yield source, edited_info
                 completed += len(draft_batch)
@@ -179,9 +185,7 @@ class NmtEngineBuildJobBase(TranslationEngineBuildJob, ABC):
             ):
                 for source_segment, pt_info in pretranslations:
                     source_file.write(source_segment + "\n")
-                    target_translation = pt_info.get("postEditedTranslation")
-                    if target_translation is None:
-                        target_translation = pt_info["translation"]
+                    target_translation = pt_info.get("postEditedTranslation") or pt_info["translation"]
                     translation_file.write(target_translation + "\n")
                     pretranslations_file.write(json.dumps(pt_info, ensure_ascii=False) + "\n")
 

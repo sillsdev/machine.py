@@ -34,7 +34,13 @@ from machine.translation import (
     WordAlignmentMatrix,
     WordAlignmentModel,
 )
-from machine.translation.llm import Completion, ContentBlockError, ExampleRetrievalMethod, RefusalError
+from machine.translation.llm import (
+    Completion,
+    ContentBlockError,
+    ExampleRetrievalMethod,
+    LlmCompletionClient,
+    RefusalError,
+)
 from machine.utils import CanceledError, ContextManagedGenerator
 
 
@@ -196,9 +202,47 @@ def test_post_edit_before_alignment(decoy: Decoy) -> None:
     factory.assert_called_once_with(model="openai/example", api_key="test")
 
 
-def test_post_edit_refusal_preserves_draft_without_alignment(decoy: Decoy) -> None:
+def test_unchanged_post_edit_is_written(decoy: Decoy) -> None:
     env = _TestEnvironment(decoy)
     env.config.update({"post_edit_model": "openai/example", "align_pretranslations": False})
+    client = MockLlmCompletionClient([Completion('{"translation":"Please, I have booked a room."}')])
+    with (
+        patch.dict(os.environ, {"OPENROUTER_API_KEY": "test"}),
+        patch(
+            "machine.translation.llm.openrouter_llm_completion_client.OpenRouterLlmCompletionClient",
+            return_value=client,
+        ),
+    ):
+        env.job.run()
+
+    result = json.loads(env.target_pretranslations)[0]
+    assert result["translation"] == "Please, I have booked a room."
+    assert result["postEditedTranslation"] == result["translation"]
+    assert result["sequenceConfidence"] == 0.5
+
+
+def test_empty_source_has_blank_post_edit(decoy: Decoy) -> None:
+    env = _TestEnvironment(decoy, source_text="")
+    env.config.update({"post_edit_model": "openai/example", "align_pretranslations": False})
+    client = MockLlmCompletionClient([])
+    with (
+        patch.dict(os.environ, {"OPENROUTER_API_KEY": "test"}),
+        patch(
+            "machine.translation.llm.openrouter_llm_completion_client.OpenRouterLlmCompletionClient",
+            return_value=client,
+        ),
+    ):
+        env.job.run()
+
+    result = json.loads(env.target_pretranslations)[0]
+    assert result["translation"] == "Please, I have booked a room."
+    assert result["postEditedTranslation"] == ""
+    assert client.requests == []
+
+
+def test_refused_post_edit_aligns_raw_draft(decoy: Decoy) -> None:
+    env = _TestEnvironment(decoy, transductive=False)
+    env.config.update({"post_edit_model": "openai/example"})
     client = MockLlmCompletionClient([RefusalError([], "refused")])
     with (
         patch.dict(os.environ, {"OPENROUTER_API_KEY": "test"}),
@@ -211,7 +255,45 @@ def test_post_edit_refusal_preserves_draft_without_alignment(decoy: Decoy) -> No
 
     result = json.loads(env.target_pretranslations)[0]
     assert result["translation"] == "Please, I have booked a room."
+    assert result["postEditedTranslation"] == ""
+    assert result["translationTokens"] == ["Please", ",", "I", "have", "booked", "a", "room", "."]
+    assert result["alignment"]
     assert result["sequenceConfidence"] == 0.5
+
+
+def test_failed_post_edit_preserves_other_results(decoy: Decoy, caplog) -> None:
+    env = _TestEnvironment(decoy, num_pretranslations=3, source_texts=["source one", "source two", "source three"])
+    env.config.update({"post_edit_model": "openai/example", "align_pretranslations": False})
+
+    class SourceAwareClient(LlmCompletionClient):
+        def complete(self, messages, logprobs=False, response_schema=None):
+            source = messages[-1]["content"].rsplit("\n", 1)[-1]
+            if source == "source two":
+                raise ConnectionError("429 Too Many Requests")
+            translation = {"source one": "Edited one.", "source three": "Edited three."}[source]
+            return Completion(json.dumps({"translation": translation}))
+
+    client = SourceAwareClient()
+    with (
+        patch.dict(os.environ, {"OPENROUTER_API_KEY": "test"}),
+        patch(
+            "machine.translation.llm.openrouter_llm_completion_client.OpenRouterLlmCompletionClient",
+            return_value=client,
+        ),
+    ):
+        env.job.run()
+
+    results = json.loads(env.target_pretranslations)
+    assert [result["textId"] for result in results] == ["text1", "text2", "text3"]
+    assert all(result["translation"] == "Please, I have booked a room." for result in results)
+    assert [result["postEditedTranslation"] for result in results] == [
+        "Edited one.",
+        "",
+        "Edited three.",
+    ]
+    assert all(result["sequenceConfidence"] == 0.5 for result in results)
+    assert "429 Too Many Requests" in caplog.text
+    assert "Postediting failed for text2: ref2" in caplog.text
 
 
 def test_post_edit_refusal_preserves_draft_whitespace(decoy: Decoy) -> None:
@@ -227,7 +309,9 @@ def test_post_edit_refusal_preserves_draft_whitespace(decoy: Decoy) -> None:
     ):
         env.job.run()
 
-    assert json.loads(env.target_pretranslations)[0]["translation"] == " draft  "
+    result = json.loads(env.target_pretranslations)[0]
+    assert result["translation"] == " draft  "
+    assert result["postEditedTranslation"] == ""
 
 
 def test_post_edit_requires_api_key(decoy: Decoy) -> None:
@@ -344,6 +428,7 @@ class _TestEnvironment:
         batch_size: int = 100,
         source_text: str = "Por favor, tengo reservada una habitación.",
         draft: str = "Please, I have booked a room.",
+        source_texts: List[str] | None = None,
     ) -> None:
         self.source_tokenizer_trainer = decoy.mock(cls=Trainer)
         self.target_tokenizer_trainer = decoy.mock(cls=Trainer)
@@ -395,7 +480,7 @@ class _TestEnvironment:
                             textId=f"text{i + 1}",
                             sourceRefs=[f"ref{i + 1}"],
                             targetRefs=[f"ref{i + 1}"],
-                            translation=source_text,
+                            translation=source_texts[i] if source_texts is not None else source_text,
                             sourceTokens=[],
                             translationTokens=[],
                             alignment="",
