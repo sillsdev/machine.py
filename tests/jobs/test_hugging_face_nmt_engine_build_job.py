@@ -3,7 +3,7 @@ import os
 from contextlib import contextmanager
 from io import StringIO
 from pathlib import Path
-from typing import Iterator, List
+from typing import Callable, Iterator, List
 from unittest.mock import patch
 
 from decoy import Decoy, matchers
@@ -39,6 +39,7 @@ from machine.translation.llm import (
     ContentBlockError,
     ExampleRetrievalMethod,
     LlmCompletionClient,
+    LlmUsageSummary,
     RefusalError,
 )
 from machine.utils import CanceledError, ContextManagedGenerator
@@ -172,7 +173,8 @@ def test_cancel(decoy: Decoy) -> None:
 
 
 def test_post_edit_before_alignment(decoy: Decoy) -> None:
-    env = _TestEnvironment(decoy, transductive=False)
+    post_edit_usage: List[LlmUsageSummary] = []
+    env = _TestEnvironment(decoy, transductive=False, post_edit_usage_reporter=post_edit_usage.append)
     env.config.update({"post_edit_model": "openai/example"})
     decoy.when(env.translation_file_service.create_source_corpus()).then_return(
         DictionaryTextCorpus(MemoryText("text", [TextRow("text", 1, ["Por", "favor"])]))
@@ -180,7 +182,9 @@ def test_post_edit_before_alignment(decoy: Decoy) -> None:
     decoy.when(env.translation_file_service.create_target_corpus()).then_return(
         DictionaryTextCorpus(MemoryText("text", [TextRow("text", 1, ["Please"])]))
     )
-    client = MockLlmCompletionClient([Completion('{"translation":"Please, I booked a room."}')])
+    client = MockLlmCompletionClient(
+        [Completion('{"translation":"Please, I booked a room."}', 0.25, input_token_count=12, output_token_count=3)]
+    )
     stages = []
     with (
         patch.dict(os.environ, {"OPENROUTER_API_KEY": "test"}),
@@ -199,6 +203,7 @@ def test_post_edit_before_alignment(decoy: Decoy) -> None:
     assert result["sourceRefs"] == ["ref1"]
     assert "Please</target>" in client.requests[0]["messages"][1]["content"]
     assert stages.index("inference") < stages.index("post_edit") < stages.index("align")
+    assert post_edit_usage == [LlmUsageSummary(1, 12, 3, 0.25, 0)]
     factory.assert_called_once_with(model="openai/example", api_key="test")
 
 
@@ -429,6 +434,7 @@ class _TestEnvironment:
         source_text: str = "Por favor, tengo reservada una habitación.",
         draft: str = "Please, I have booked a room.",
         source_texts: List[str] | None = None,
+        post_edit_usage_reporter: Callable[[LlmUsageSummary], None] | None = None,
     ) -> None:
         self.source_tokenizer_trainer = decoy.mock(cls=Trainer)
         self.target_tokenizer_trainer = decoy.mock(cls=Trainer)
@@ -565,6 +571,7 @@ class _TestEnvironment:
             self.nmt_model_factory,
             self.translation_file_service,
             self.word_alignment_model_factory,
+            post_edit_usage_reporter,
         )
 
 

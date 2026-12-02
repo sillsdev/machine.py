@@ -4,6 +4,7 @@ from typing import Any, Callable, Generator, Iterable, Optional, Tuple
 from ..corpora.corpora_utils import batch
 from ..corpora.parallel_text_corpus import ParallelTextCorpus
 from ..corpora.text_corpus import TextCorpus
+from ..translation.llm.llm_completion_client import LlmUsageSummary
 from ..translation.translation_engine import TranslationEngine
 from ..utils.phased_progress_reporter import Phase, PhasedProgressReporter
 from ..utils.progress_status import ProgressStatus
@@ -22,10 +23,17 @@ class HuggingFaceNmtEngineBuildJob(NmtEngineBuildJobBase):
         nmt_model_factory: NmtModelFactory,
         translation_file_service: TranslationFileService,
         word_alignment_model_factory: WordAlignmentModelFactory,
+        post_edit_usage_reporter: Optional[Callable[[LlmUsageSummary], None]] = None,
     ) -> None:
         self._nmt_model_factory = nmt_model_factory
         self._nmt_model_factory.init()
-        super().__init__(config, nmt_model_factory, translation_file_service, word_alignment_model_factory)
+        super().__init__(
+            config,
+            nmt_model_factory,
+            translation_file_service,
+            word_alignment_model_factory,
+            post_edit_usage_reporter,
+        )
 
     def _get_progress_reporter(
         self, progress: Optional[Callable[[ProgressStatus], None]], corpus_size: int

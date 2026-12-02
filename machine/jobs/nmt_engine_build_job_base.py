@@ -14,6 +14,7 @@ from ..corpora.parallel_text_corpus import ParallelTextCorpus
 from ..corpora.text_file_text_corpus import TextFileTextCorpus
 from ..corpora.token_processors import lowercase
 from ..tokenization.tokenizer_factory import create_tokenizer
+from ..translation.llm.llm_completion_client import LlmUsageSummary
 from ..translation.transductive_word_alignment_model import TransductiveWordAlignmentModel
 from ..translation.translation_engine import TranslationEngine
 from ..translation.word_alignment_matrix import WordAlignmentMatrix
@@ -35,10 +36,12 @@ class NmtEngineBuildJobBase(TranslationEngineBuildJob, ABC):
         nmt_model_factory: NmtModelFactory,
         translation_file_service: TranslationFileService,
         word_alignment_model_factory: WordAlignmentModelFactory,
+        post_edit_usage_reporter: Optional[Callable[[LlmUsageSummary], None]] = None,
     ) -> None:
         super().__init__(config, translation_file_service)
         self._nmt_model_factory = nmt_model_factory
         self._alignment_model_factory = word_alignment_model_factory
+        self._post_edit_usage_reporter = post_edit_usage_reporter
         self._alignment_model_factory.init()
 
     def _batch_inference(
@@ -155,12 +158,15 @@ class NmtEngineBuildJobBase(TranslationEngineBuildJob, ABC):
                     )
                     yield source, edited_info
                 completed += len(draft_batch)
+            usage = client.usage_summary
             logger.info(
                 "Postediting usage: %d prompt tokens, %d completion tokens, $%.6f",
-                client.total_input_token_count,
-                client.total_output_token_count,
-                client.total_cost,
+                usage.input_token_count,
+                usage.output_token_count,
+                usage.reported_cost,
             )
+            if self._post_edit_usage_reporter is not None:
+                self._post_edit_usage_reporter(usage)
 
     def _align(
         self,

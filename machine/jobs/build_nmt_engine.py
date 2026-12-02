@@ -4,9 +4,10 @@ from typing import Callable, Optional
 
 from clearml import Task
 
+from ..translation.llm.llm_completion_client import LlmUsageSummary
 from ..utils.canceled_error import CanceledError
 from ..utils.progress_status import ProgressStatus
-from .build_clearml_helper import report_clearml_progress, update_settings
+from .build_clearml_helper import report_clearml_llm_usage, report_clearml_progress, update_settings
 from .config import SETTINGS
 from .hugging_face_nmt_engine_build_job import HuggingFaceNmtEngineBuildJob
 from .nmt_build_options import NmtBuildOptions
@@ -49,6 +50,11 @@ def run(args: dict) -> None:
         logger.info("NMT Engine Build Job started")
         update_settings(SETTINGS, args, task, logger, NmtBuildOptions)
 
+        def report_post_edit_usage(usage: LlmUsageSummary) -> None:
+            if task is None:
+                return
+            report_clearml_llm_usage(task, usage, "post_edit_llm")
+
         translation_file_service = TranslationFileService(SharedFileServiceType.CLEARML, SETTINGS)
         nmt_model_factory: NmtModelFactory
         if SETTINGS.model_type == "huggingface":
@@ -59,7 +65,11 @@ def run(args: dict) -> None:
             raise RuntimeError("The model type is invalid.")
 
         job = HuggingFaceNmtEngineBuildJob(
-            SETTINGS, nmt_model_factory, translation_file_service, ThotWordAlignmentModelFactory(SETTINGS)
+            SETTINGS,
+            nmt_model_factory,
+            translation_file_service,
+            ThotWordAlignmentModelFactory(SETTINGS),
+            report_post_edit_usage,
         )
         train_corpus_size, _ = job.run(progress, check_canceled)
         if task is not None:

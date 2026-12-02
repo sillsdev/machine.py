@@ -10,6 +10,7 @@ from clearml import Task
 from dynaconf.base import Settings
 from pydantic import BaseModel, ValidationError
 
+from ..translation.llm.llm_completion_client import LlmUsageSummary
 from ..utils.canceled_error import CanceledError
 from ..utils.phased_progress_reporter import PhaseProgressStatus
 from ..utils.progress_status import ProgressStatus
@@ -20,6 +21,18 @@ class ProgressInfo:
     last_message: Union[str, None] = ""
     last_progress_time: Union[datetime, None] = None
     last_check_canceled_time: Union[datetime, None] = None
+
+
+def report_clearml_llm_usage(task: Task, usage: LlmUsageSummary, prefix: str = "llm") -> None:
+    task_logger = task.get_logger()
+    for metric, value in (
+        ("request_count", usage.request_count),
+        ("prompt_tokens", usage.input_token_count),
+        ("completion_tokens", usage.output_token_count),
+        ("reported_cost_usd", usage.reported_cost),
+        ("unpriced_request_count", usage.unpriced_request_count),
+    ):
+        task_logger.report_single_value(name=f"{prefix}_{metric}", value=value)
 
 
 def get_clearml_check_canceled(progress_info: ProgressInfo, task: Task) -> Callable[[], None]:

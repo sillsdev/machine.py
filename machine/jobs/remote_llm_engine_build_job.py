@@ -5,7 +5,7 @@ from typing import Any, Callable, Generator, Iterable, List, Optional, Tuple
 from ..corpora.corpora_utils import batch
 from ..corpora.parallel_text_corpus import ParallelTextCorpus
 from ..corpora.text_corpus import TextCorpus
-from ..translation.llm.llm_completion_client import LlmCompletionClient
+from ..translation.llm.llm_completion_client import LlmCompletionClient, LlmUsageSummary
 from ..translation.llm.remote_llm_engine import RemoteLlmEngine
 from ..utils.phased_progress_reporter import Phase, PhasedProgressReporter
 from ..utils.progress_status import ProgressStatus
@@ -32,10 +32,17 @@ class RemoteLlmEngineBuildJob(NmtEngineBuildJobBase):
         translation_file_service: TranslationFileService,
         word_alignment_model_factory: WordAlignmentModelFactory,
         completion_client: LlmCompletionClient,
+        post_edit_usage_reporter: Optional[Callable[[LlmUsageSummary], None]] = None,
     ) -> None:
         self._completion_client = completion_client
         self.untranslated_verses: List[UntranslatedVerse] = []
-        super().__init__(config, nmt_model_factory, translation_file_service, word_alignment_model_factory)
+        super().__init__(
+            config,
+            nmt_model_factory,
+            translation_file_service,
+            word_alignment_model_factory,
+            post_edit_usage_reporter,
+        )
 
     def _get_progress_reporter(
         self, progress: Optional[Callable[[ProgressStatus], None]], corpus_size: int

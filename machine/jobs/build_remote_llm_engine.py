@@ -7,10 +7,11 @@ from clearml import Task
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..translation.llm.example_retriever_method import ExampleRetrievalMethod
+from ..translation.llm.llm_completion_client import LlmUsageSummary
 from ..translation.llm.openrouter_llm_completion_client import OpenRouterLlmCompletionClient
 from ..utils.canceled_error import CanceledError
 from ..utils.progress_status import ProgressStatus
-from .build_clearml_helper import report_clearml_progress, update_settings
+from .build_clearml_helper import report_clearml_llm_usage, report_clearml_progress, update_settings
 from .config import SETTINGS
 from .remote_llm_engine_build_job import RemoteLlmEngineBuildJob
 from .remote_llm_model_factory import RemoteLlmModelFactory
@@ -87,6 +88,12 @@ def run(args: dict) -> None:
         logger.info("Remote LLM Engine Build Job started")
         args["model_type"] = "remote_llm"
         update_settings(SETTINGS, args, task, logger, RemoteLlmBuildOptions)
+
+        def report_post_edit_usage(usage: LlmUsageSummary) -> None:
+            if task is None:
+                return
+            report_clearml_llm_usage(task, usage, "post_edit_llm")
+
         api_key = os.getenv("OPENROUTER_API_KEY")
         if not api_key:
             raise RuntimeError("OPENROUTER_API_KEY is not set.")
@@ -105,16 +112,13 @@ def run(args: dict) -> None:
                 translation_file_service,
                 ThotWordAlignmentModelFactory(SETTINGS),
                 completion_client,
+                report_post_edit_usage,
             )
             train_corpus_size, _ = job.run(progress, check_canceled)
         if task is not None:
             task.get_logger().report_single_value(name="example_corpus_size", value=train_corpus_size)
             usage = completion_client.usage_summary
-            task.get_logger().report_single_value(name="llm_request_count", value=usage.request_count)
-            task.get_logger().report_single_value(name="llm_prompt_tokens", value=usage.input_token_count)
-            task.get_logger().report_single_value(name="llm_completion_tokens", value=usage.output_token_count)
-            task.get_logger().report_single_value(name="llm_reported_cost_usd", value=usage.reported_cost)
-            task.get_logger().report_single_value(name="llm_unpriced_request_count", value=usage.unpriced_request_count)
+            report_clearml_llm_usage(task, usage)
         logger.info("Finished")
     except Exception as e:
         if task:

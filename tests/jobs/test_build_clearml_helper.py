@@ -1,16 +1,36 @@
 import logging
 from base64 import b64encode
+from types import SimpleNamespace
+from typing import cast
 
+from clearml import Task
 from pytest import raises
 from testutils.mock_settings import MockSettings
 
-from machine.jobs.build_clearml_helper import update_settings
+from machine.jobs.build_clearml_helper import report_clearml_llm_usage, update_settings
 from machine.jobs.build_remote_llm_engine import RemoteLlmBuildOptions
 from machine.jobs.nmt_build_options import NmtBuildOptions
 from machine.jobs.smt_build_options import SmtBuildOptions
 from machine.jobs.word_alignment_build_options import WordAlignmentBuildOptions
+from machine.translation.llm.llm_completion_client import LlmUsageSummary
 
 logger = logging.getLogger(__name__)
+
+
+def test_report_clearml_llm_usage_reports_prefixed_scalars() -> None:
+    values = []
+    task_logger = SimpleNamespace(report_single_value=lambda *, name, value: values.append((name, value)))
+    task = cast(Task, SimpleNamespace(get_logger=lambda: task_logger))
+
+    report_clearml_llm_usage(task, LlmUsageSummary(2, 100, 25, 0.75, 1), "post_edit_llm")
+
+    assert values == [
+        ("post_edit_llm_request_count", 2),
+        ("post_edit_llm_prompt_tokens", 100),
+        ("post_edit_llm_completion_tokens", 25),
+        ("post_edit_llm_reported_cost_usd", 0.75),
+        ("post_edit_llm_unpriced_request_count", 1),
+    ]
 
 
 def test_update_settings_invalid_build_options() -> None:
