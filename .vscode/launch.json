@@ -55,6 +55,41 @@
       }
     },
     {
+      "name": "build_remote_llm_engine",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "machine.jobs.build_remote_llm_engine",
+      "justMyCode": false,
+      "windows": {
+        "args": [
+          "--build-id",
+          "build1",
+          "--engine-id",
+          "engine1",
+          "--src-lang",
+          "zho_Hans",
+          "--trg-lang",
+          "spa_Latn",
+          "--build-options",
+          "{\"model\":\"openai/gpt-6.1-terra\",\"post_edit_model\":\"openai/gpt-6.1-terra\"}"
+        ]
+      },
+      "linux": {
+        "args": [
+          "--build-id",
+          "build1",
+          "--engine-id",
+          "engine1",
+          "--src-lang",
+          "zho_Hans",
+          "--trg-lang",
+          "spa_Latn",
+          "--build-options",
+          "{\"model\":\"openai/gpt-6.1-terra\",\"post_edit_model\":\"openai/gpt-6.1-terra\"}"
+        ]
+      }
+    },
+    {
       "name": "build_smt_engine",
       "type": "debugpy",
       "request": "launch",

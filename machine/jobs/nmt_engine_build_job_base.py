@@ -139,7 +139,10 @@ class NmtEngineBuildJobBase(TranslationEngineBuildJob, ABC):
 
                 try:
                     edited = editor.post_edit_batch(
-                        segments, max_workers=4, consecutive=False, progress=report_progress
+                        segments,
+                        max_workers=8,
+                        consecutive=False,
+                        progress=report_progress,
                     )
                 except PostEditBatchError as error:
                     edited = error.results

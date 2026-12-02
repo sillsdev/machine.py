@@ -127,8 +127,6 @@ def update_settings(
 ):
     settings.update(args)
     settings.model_type = cast(str, settings.model_type).lower()
-    if "post_edit_model" in model.model_fields:
-        settings.update({"post_edit_model": None})
     if "build_options" in settings:
         # If build_options are base64 encoded, decode them
         build_options_str = cast(str, settings.build_options)
@@ -151,7 +149,7 @@ def update_settings(
         settings.update({settings.model_type: build_options})
         if "align_pretranslations" in build_options:
             settings.update({"align_pretranslations": build_options["align_pretranslations"]})
-        if "post_edit_model" in model.model_fields:
+        if "post_edit_model" in build_options:
             settings.update({"post_edit_model": getattr(validated_build_options, "post_edit_model")})
         if "thot_align" in build_options:
             settings.update({"thot_align": build_options["thot_align"]})

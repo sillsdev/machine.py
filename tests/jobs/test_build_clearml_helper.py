@@ -62,12 +62,56 @@ def test_update_settings_valid_nmt_build_options() -> None:
 
 def test_post_edit_model_options() -> None:
     for model_type, options, model in (
-        ("huggingface", '{"post_edit_model":"openai/gpt-4o"}', NmtBuildOptions),
-        ("remote_llm", '{"model":"test","post_edit_model":"openai/gpt-4o"}', RemoteLlmBuildOptions),
+        (
+            "huggingface",
+            '{"post_edit_model":"openai/gpt-4o"}',
+            NmtBuildOptions,
+        ),
+        (
+            "remote_llm",
+            '{"model":"test","post_edit_model":"openai/gpt-4o"}',
+            RemoteLlmBuildOptions,
+        ),
     ):
-        settings = MockSettings({"model_type": model_type, "data_dir": "/tmp"})
+        settings = MockSettings({"model_type": model_type, "data_dir": "/tmp", "post_edit_model": "default/model"})
         update_settings(settings, {"build_options": options}, None, logger, model)
         assert settings.post_edit_model == "openai/gpt-4o"
+
+
+def test_post_edit_model_uses_configured_default() -> None:
+    settings = MockSettings({"model_type": "huggingface", "data_dir": "/tmp", "post_edit_model": "default/model"})
+    update_settings(settings, {"build_options": "{}"}, None, logger, NmtBuildOptions)
+    assert settings.post_edit_model == "default/model"
+
+
+def test_post_edit_model_uses_default_without_build_options() -> None:
+    settings = MockSettings({"model_type": "huggingface", "data_dir": "/tmp", "post_edit_model": "default/model"})
+    update_settings(settings, {}, None, logger, NmtBuildOptions)
+    assert settings.post_edit_model == "default/model"
+
+
+def test_remote_post_edit_model_uses_configured_default() -> None:
+    settings = MockSettings({"model_type": "remote_llm", "data_dir": "/tmp", "post_edit_model": "default/model"})
+    update_settings(settings, {"build_options": '{"model":"draft/model"}'}, None, logger, RemoteLlmBuildOptions)
+    assert settings.post_edit_model == "default/model"
+
+
+def test_post_edit_model_can_disable_configured_default() -> None:
+    settings = MockSettings({"model_type": "huggingface", "data_dir": "/tmp", "post_edit_model": "default/model"})
+    update_settings(settings, {"build_options": '{"post_edit_model":null}'}, None, logger, NmtBuildOptions)
+    assert settings.post_edit_model is None
+
+
+def test_remote_post_edit_model_can_disable_configured_default() -> None:
+    settings = MockSettings({"model_type": "remote_llm", "data_dir": "/tmp", "post_edit_model": "default/model"})
+    update_settings(
+        settings,
+        {"build_options": '{"model":"draft/model","post_edit_model":null}'},
+        None,
+        logger,
+        RemoteLlmBuildOptions,
+    )
+    assert settings.post_edit_model is None
 
 
 def test_post_edit_model_rejects_blank() -> None:
@@ -86,13 +130,6 @@ def test_remote_post_edit_model_rejects_blank() -> None:
             logger,
             RemoteLlmBuildOptions,
         )
-
-
-def test_post_edit_model_does_not_leak_between_builds() -> None:
-    settings = MockSettings({"model_type": "huggingface", "data_dir": "/tmp"})
-    update_settings(settings, {"build_options": '{"post_edit_model":"openai/gpt-4o"}'}, None, logger, NmtBuildOptions)
-    update_settings(settings, {"build_options": "{}"}, None, logger, NmtBuildOptions)
-    assert settings.post_edit_model is None
 
 
 def test_update_settings_valid_smt_build_options() -> None:
