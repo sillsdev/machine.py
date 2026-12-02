@@ -98,9 +98,14 @@ class ThotWordAlignmentModel(Ibm1WordAlignmentModel, TransductiveWordAlignmentMo
 
     @property
     def training_alignment_count(self) -> int:
-        return self._model.num_sentence_pairs
+        return self._model.num_training_alignments
 
     def get_training_alignment(self, n: int) -> WordAlignmentMatrix:
+        if n < 0 or n >= self.training_alignment_count:
+            raise IndexError(
+                f"Training alignment index {n} is out of range; the model has "
+                f"{self.training_alignment_count} retained training alignments."
+            )
         _, matrix = self._model.get_training_alignment(n)
         return WordAlignmentMatrix(matrix.to_numpy())
 
