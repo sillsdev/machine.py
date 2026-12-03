@@ -1,9 +1,11 @@
-from typing import List, Optional, cast
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, List, Optional, cast
 
 import numpy as np
-from scipy.sparse import csr_matrix
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import linear_kernel
+
+if TYPE_CHECKING:
+    from scipy.sparse import csr_matrix
 
 from .example import Example
 from .example_retriever import ExampleRetriever
@@ -36,13 +38,27 @@ class CoverageExampleRetriever(ExampleRetriever):
             self._vectorizer = None
             self._matrix = None
             return
+        try:
+            import scipy.sparse
+            from sklearn.feature_extraction.text import TfidfVectorizer
+        except ImportError as error:
+            raise ImportError(
+                "Coverage retrieval requires the 'llm' extra. Install sil-machine with `pip install sil-machine[llm]`."
+            ) from error
         self._vectorizer = TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5))
-        self._matrix = cast(csr_matrix, self._vectorizer.fit_transform(sources))
+        self._matrix = cast(scipy.sparse.csr_matrix, self._vectorizer.fit_transform(sources))
 
     def _rank(self, query: str, k: int, exclude_index: Optional[int] = None) -> List[Example]:
         if self._vectorizer is None or self._matrix is None:
             return []
-        query_vector = cast(csr_matrix, self._vectorizer.transform([query]))
+        try:
+            import scipy.sparse
+            from sklearn.metrics.pairwise import linear_kernel
+        except ImportError as error:
+            raise ImportError(
+                "Coverage retrieval requires the 'llm' extra. Install sil-machine with `pip install sil-machine[llm]`."
+            ) from error
+        query_vector = cast(scipy.sparse.csr_matrix, self._vectorizer.transform([query]))
         similarities = linear_kernel(query_vector, self._matrix).ravel()
         ranked = similarities.argsort()[::-1]
         if k >= ranked.shape[0]:
