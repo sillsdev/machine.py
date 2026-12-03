@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import logging
 import os
@@ -5,7 +7,7 @@ from abc import ABC, abstractmethod
 from contextlib import ExitStack, closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, Callable, Generator, Iterable, Optional, Sequence, Tuple, cast
+from typing import TYPE_CHECKING, Any, Callable, Generator, Iterable, Optional, Sequence, Tuple, cast
 
 from ..corpora import flatten
 from ..corpora.aligned_word_pair import AlignedWordPair
@@ -14,7 +16,6 @@ from ..corpora.parallel_text_corpus import ParallelTextCorpus
 from ..corpora.text_file_text_corpus import TextFileTextCorpus
 from ..corpora.token_processors import lowercase
 from ..tokenization.tokenizer_factory import create_tokenizer
-from ..translation.llm.llm_completion_client import LlmUsageSummary
 from ..translation.transductive_word_alignment_model import TransductiveWordAlignmentModel
 from ..translation.translation_engine import TranslationEngine
 from ..translation.word_alignment_matrix import WordAlignmentMatrix
@@ -26,6 +27,9 @@ from .translation_file_service import PretranslationInfo, TranslationFileService
 from .word_alignment_model_factory import WordAlignmentModelFactory
 
 logger = logging.getLogger(__name__)
+
+if TYPE_CHECKING:
+    from ..translation.llm.llm_completion_client import LlmUsageSummary
 
 
 class NmtEngineBuildJobBase(TranslationEngineBuildJob, ABC):
@@ -200,9 +204,9 @@ class NmtEngineBuildJobBase(TranslationEngineBuildJob, ABC):
                 pretranslations_path.open("w", encoding="utf-8", newline="\n") as pretranslations_file,
             ):
                 for source_segment, pt_info in pretranslations:
-                    source_file.write(source_segment + "\n")
+                    source_file.write(" ".join(source_segment.split()) + "\n")
                     target_translation = pt_info.get("postEditedTranslation") or pt_info["translation"]
-                    translation_file.write(target_translation + "\n")
+                    translation_file.write(" ".join(target_translation.split()) + "\n")
                     pretranslations_file.write(json.dumps(pt_info, ensure_ascii=False) + "\n")
 
             if check_canceled is not None:

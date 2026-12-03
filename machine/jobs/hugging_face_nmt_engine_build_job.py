@@ -1,10 +1,11 @@
+from __future__ import annotations
+
 import logging
-from typing import Any, Callable, Generator, Iterable, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Generator, Iterable, Optional, Tuple
 
 from ..corpora.corpora_utils import batch
 from ..corpora.parallel_text_corpus import ParallelTextCorpus
 from ..corpora.text_corpus import TextCorpus
-from ..translation.llm.llm_completion_client import LlmUsageSummary
 from ..translation.translation_engine import TranslationEngine
 from ..utils.phased_progress_reporter import Phase, PhasedProgressReporter
 from ..utils.progress_status import ProgressStatus
@@ -12,6 +13,9 @@ from .nmt_engine_build_job_base import NmtEngineBuildJobBase, join_surrogate_pai
 from .nmt_model_factory import NmtModelFactory
 from .translation_file_service import PretranslationInfo, TranslationFileService
 from .word_alignment_model_factory import WordAlignmentModelFactory
+
+if TYPE_CHECKING:
+    from ..translation.llm.llm_completion_client import LlmUsageSummary
 
 logger = logging.getLogger(__name__)
 

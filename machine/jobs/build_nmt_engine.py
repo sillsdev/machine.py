@@ -1,10 +1,11 @@
+from __future__ import annotations
+
 import argparse
 import logging
-from typing import Callable, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from clearml import Task
 
-from ..translation.llm.llm_completion_client import LlmUsageSummary
 from ..utils.canceled_error import CanceledError
 from ..utils.progress_status import ProgressStatus
 from .build_clearml_helper import report_clearml_llm_usage, report_clearml_progress, update_settings
@@ -15,6 +16,9 @@ from .nmt_model_factory import NmtModelFactory
 from .shared_file_service_factory import SharedFileServiceType
 from .thot.thot_word_alignment_model_factory import ThotWordAlignmentModelFactory
 from .translation_file_service import TranslationFileService
+
+if TYPE_CHECKING:
+    from ..translation.llm.llm_completion_client import LlmUsageSummary
 
 # Setup logging
 logging.basicConfig(

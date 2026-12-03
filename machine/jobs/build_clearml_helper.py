@@ -1,19 +1,23 @@
+from __future__ import annotations
+
 import binascii
 import json
 import logging
 import os
 from base64 import b64decode
 from datetime import datetime, timezone
-from typing import Callable, Optional, Union, cast
+from typing import TYPE_CHECKING, Callable, Optional, Union, cast
 
 from clearml import Task
 from dynaconf.base import Settings
 from pydantic import BaseModel, ValidationError
 
-from ..translation.llm.llm_completion_client import LlmUsageSummary
 from ..utils.canceled_error import CanceledError
 from ..utils.phased_progress_reporter import PhaseProgressStatus
 from ..utils.progress_status import ProgressStatus
+
+if TYPE_CHECKING:
+    from ..translation.llm.llm_completion_client import LlmUsageSummary
 
 
 class ProgressInfo:

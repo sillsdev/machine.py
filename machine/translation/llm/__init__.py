@@ -1,8 +1,3 @@
-from ...utils.packages import is_sklearn_available
-
-if not is_sklearn_available():
-    raise RuntimeError('sklearn is not installed. Install sil-machine with the "llm" extra.')
-
 from .completion_finish_reason import CompletionFinishReason
 from .context_verse import ContextVerse
 from .coverage_example_retriever import CoverageExampleRetriever

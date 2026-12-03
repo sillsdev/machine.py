@@ -138,6 +138,23 @@ def test_run_inductive_fallback(decoy: Decoy) -> None:
     assert len(pretranslations[0]["alignment"]) > 0
 
 
+def test_alignment_inputs_keep_embedded_whitespace_in_one_row(decoy: Decoy) -> None:
+    env = _TestEnvironment(
+        decoy,
+        transductive=False,
+        source_text="Por favor,\ntengo reservada una habitación.",
+        draft="Please,\tI have booked\na room.",
+    )
+
+    env.job.run()
+
+    pretranslation = json.loads(env.target_pretranslations)[0]
+    assert pretranslation["translation"] == "Please,\tI have booked\na room."
+    assert pretranslation["translationTokens"] == ["Please", ",", "I", "have", "booked", "a", "room", "."]
+    assert len(pretranslation["alignment"]) > 0
+    assert env.align_batch_sizes == [1]
+
+
 def test_run_batched_transductive(decoy: Decoy) -> None:
     env = _TestEnvironment(decoy, transductive=True, num_pretranslations=3, batch_size=2)
     env.job.run()
@@ -291,11 +308,7 @@ def test_failed_post_edit_preserves_other_results(decoy: Decoy, caplog) -> None:
     results = json.loads(env.target_pretranslations)
     assert [result["textId"] for result in results] == ["text1", "text2", "text3"]
     assert all(result["translation"] == "Please, I have booked a room." for result in results)
-    assert [result["postEditedTranslation"] for result in results] == [
-        "Edited one.",
-        "",
-        "Edited three.",
-    ]
+    assert [result["postEditedTranslation"] for result in results] == ["Edited one.", "", "Edited three."]
     assert all(result["sequenceConfidence"] == 0.5 for result in results)
     assert "429 Too Many Requests" in caplog.text
     assert "Postediting failed for text2: ref2" in caplog.text

@@ -1,8 +1,8 @@
+from __future__ import annotations
+
 from typing import List, cast
 
 import numpy as np
-from scipy.sparse import csr_matrix
-from sklearn.feature_extraction.text import TfidfVectorizer
 
 from ...tokenization.latin_word_tokenizer import LatinWordTokenizer
 from .example import Example
@@ -22,15 +22,24 @@ class TfidfExampleRetriever(TopKExampleRetriever):
             self._vectorizer = None
             self._matrix = None
             return
+        try:
+            import scipy.sparse
+            from sklearn.feature_extraction.text import TfidfVectorizer
+        except ImportError as error:
+            raise ImportError(
+                "TF-IDF retrieval requires the 'llm' extra. Install sil-machine with `pip install sil-machine[llm]`."
+            ) from error
         self._vectorizer = TfidfVectorizer(
             lowercase=False, tokenizer=self._tokenize, token_pattern=None  # pyright: ignore[reportArgumentType]
         )
-        self._matrix = cast(csr_matrix, self._vectorizer.fit_transform(sources))
+        self._matrix = cast(scipy.sparse.csr_matrix, self._vectorizer.fit_transform(sources))
 
     def _score_examples(self, query: str) -> np.ndarray:
         if self._matrix is None or self._vectorizer is None:
             return np.array([])
-        vector = cast(csr_matrix, self._vectorizer.transform([query]))
+        import scipy.sparse
+
+        vector = cast(scipy.sparse.csr_matrix, self._vectorizer.transform([query]))
         return (self._matrix @ vector.T).toarray().ravel()
 
     def _tokenize(self, text: str) -> List[str]:
