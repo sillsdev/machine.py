@@ -204,7 +204,7 @@ def test_post_edit_before_alignment(decoy: Decoy) -> None:
     assert "Please</target>" in client.requests[0]["messages"][1]["content"]
     assert stages.index("inference") < stages.index("post_edit") < stages.index("align")
     assert post_edit_usage == [LlmUsageSummary(1, 12, 3, 0.25, 0)]
-    factory.assert_called_once_with(model="openai/example", api_key="test")
+    factory.assert_called_once_with(model="openai/example", api_key="test", temperature=1.0)
 
 
 def test_unchanged_post_edit_is_written(decoy: Decoy) -> None:

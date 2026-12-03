@@ -124,7 +124,7 @@ class NmtEngineBuildJobBase(TranslationEngineBuildJob, ABC):
                     examples.append(Example(row.source_text, row.target_text))
         retriever = ExampleRetrieverFactory.create_example_retriever(ExampleRetrievalMethod.TFIDF, examples)
         with (
-            OpenRouterLlmCompletionClient(model=model, api_key=api_key) as client,
+            OpenRouterLlmCompletionClient(model=model, api_key=api_key, temperature=1.0) as client,
             progress_reporter.start_next_phase() as phase_progress,
             drafts_path.open("r", encoding="utf-8") as drafts_file,
         ):
