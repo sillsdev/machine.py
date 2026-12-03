@@ -22,7 +22,11 @@ def test_build_job_uses_only_nonempty_segment_pairs_as_examples() -> None:
     ]
     parallel_corpus = ParallelTextCorpus.from_parallel_rows(rows)
     config = SimpleNamespace(
-        src_lang="eng", trg_lang="spa", remote_llm=SimpleNamespace(num_workers=4, batch_size=15, num_examples=100)
+        src_lang="eng",
+        trg_lang="spa",
+        src_lang_name=None,
+        trg_lang_name=None,
+        remote_llm=SimpleNamespace(num_workers=4, batch_size=15, num_examples=100),
     )
     model_factory = RemoteLlmModelFactory(config, None, ExampleRetrievalMethod.TFIDF)  # type: ignore[arg-type]
     job = RemoteLlmEngineBuildJob(
@@ -94,6 +98,8 @@ def test_build_job_tracks_verse_refs_when_translation_retries_are_exhausted() ->
     config = _SubscriptableSimpleNamespace(
         src_lang="eng",
         trg_lang="spa",
+        src_lang_name=None,
+        trg_lang_name=None,
         inference_batch_size=15,
         remote_llm=SimpleNamespace(num_workers=4, batch_size=15, num_examples=100),
     )

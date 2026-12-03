@@ -304,6 +304,8 @@ class LlmPostEditor:
         num_examples: int = DEFAULT_NUM_EXAMPLES,
         max_attempts: int = DEFAULT_MAX_ATTEMPTS,
         include_justification: bool = False,
+        source_language_name: Optional[str] = None,
+        target_language_name: Optional[str] = None,
     ) -> None:
         if max_attempts < 1:
             raise ValueError("max_attempts must be at least 1.")
@@ -311,12 +313,14 @@ class LlmPostEditor:
         self._example_retriever = example_retriever
         self._source_language = source_language
         self._target_language = target_language
+        self._source_language_label = self._language_label(source_language, source_language_name)
+        self._target_language_label = self._language_label(target_language, target_language_name)
         self._num_examples = num_examples
         self._max_attempts = max_attempts
         self._include_justification = include_justification
         template_fields = {
-            "source_language": source_language,
-            "target_language": target_language,
+            "source_language": self._source_language_label,
+            "target_language": self._target_language_label,
             "justification_task": _JUSTIFICATION_TASK if include_justification else "",
             "justification_fields": _JUSTIFICATION_FIELDS if include_justification else "",
         }
@@ -337,6 +341,11 @@ class LlmPostEditor:
         self._retry_reminder = _RETRY_REMINDER_TEMPLATE.format(
             keys=", ".join(f'"{key}"' for key in self._response_schema["required"])
         )
+
+    def _language_label(self, language_code: str, language_name: Optional[str]) -> str:
+        if language_name is None or not language_name.strip():
+            return language_code
+        return f"{language_name} ({language_code})"
 
     def post_edit(self, segment: PostEditSegment) -> PostEditResult:
         draft = _to_single_line(segment.draft)
@@ -505,7 +514,7 @@ class LlmPostEditor:
             f"{_format_passage([(0, segment)], self._source_language, self._target_language)}\n\n"
             f"{_format_draft(segment.draft, self._target_language)}\n\n"
             f'Post-edit the draft above for the verse marked role="to_translate".\n'
-            f"Source ({self._source_language}):\n"
+            f"Source ({self._source_language_label}):\n"
             f"{escape(segment.source.strip())}"
         )
 
@@ -526,6 +535,6 @@ class LlmPostEditor:
             f"{passages}\n\n"
             f"{_format_numbered_drafts([segment.draft for _, segment in members], self._target_language)}\n\n"
             f'Post-edit the drafts above for the verses marked role="to_translate".\n'
-            f"Source ({self._source_language}):\n"
+            f"Source ({self._source_language_label}):\n"
             f"{numbered_sources}"
         )

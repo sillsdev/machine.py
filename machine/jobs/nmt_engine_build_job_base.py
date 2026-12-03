@@ -128,7 +128,14 @@ class NmtEngineBuildJobBase(TranslationEngineBuildJob, ABC):
             progress_reporter.start_next_phase() as phase_progress,
             drafts_path.open("r", encoding="utf-8") as drafts_file,
         ):
-            editor = LlmPostEditor(client, retriever, self._config.src_lang, self._config.trg_lang)
+            editor = LlmPostEditor(
+                client,
+                retriever,
+                self._config.src_lang,
+                self._config.trg_lang,
+                source_language_name=self._config.src_lang_name,
+                target_language_name=self._config.trg_lang_name,
+            )
             completed = 0
             for draft_batch in batch((json.loads(line) for line in drafts_file), 64):
                 if check_canceled is not None:

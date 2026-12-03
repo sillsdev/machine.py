@@ -553,6 +553,8 @@ class _TestEnvironment:
             {
                 "src_lang": "es",
                 "trg_lang": "en",
+                "src_lang_name": None,
+                "trg_lang_name": None,
                 "save_model": "save-model",
                 "inference_batch_size": batch_size,
                 "align_pretranslations": True,
