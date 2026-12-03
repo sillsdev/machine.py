@@ -123,7 +123,7 @@ def test_openrouter_client_merges_default_and_per_call_kwargs_without_changing_m
     )
     with _client(response) as sdk_client:
         with OpenRouterLlmCompletionClient(
-            "openai/gpt-4o", api_key="test-key", seed=1, provider={"order": ["openai"]}
+            "openai/gpt-4o", api_key="test-key", seed=1, temperature=0.2, provider={"order": ["openai"]}
         ) as client:
             client.complete([], seed=42, reasoning_effort="high", model="other/model")
 
@@ -133,6 +133,7 @@ def test_openrouter_client_merges_default_and_per_call_kwargs_without_changing_m
         "logprobs": False,
         "stream": False,
         "seed": 42,
+        "temperature": 0.2,
         "provider": {"order": ["openai"]},
         "reasoning_effort": "high",
     }

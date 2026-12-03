@@ -5,7 +5,13 @@ from time import sleep
 
 from machine.translation.llm.example import Example
 from machine.translation.llm.example_retriever import ExampleRetriever
-from machine.translation.llm.llm_completion_client import Completion, CompletionError, LlmCompletionClient, TokenLogprob
+from machine.translation.llm.llm_completion_client import (
+    Completion,
+    CompletionError,
+    LlmCompletionClient,
+    MalformedCompletionError,
+    TokenLogprob,
+)
 from machine.translation.llm.openrouter_llm_completion_client import ContentBlockError, RefusalError
 from machine.translation.llm.remote_llm_engine import RemoteLlmEngine
 from machine.translation.translation_sources import TranslationSources
@@ -222,6 +228,26 @@ def test_zero_shot_prompt_has_no_examples_block():
     )
 
 
+def test_language_names_are_included_with_codes_in_prompt():
+    client = _Client()
+    engine = RemoteLlmEngine(
+        client,
+        _Retriever([]),
+        "zho_Hans",
+        "spa_Latn",
+        num_examples=0,
+        source_language_name="Chinese",
+        target_language_name="Spanish",
+    )
+
+    engine.translate("hello")
+
+    assert "Chinese (zho_Hans)" in client.messages[0]["content"]
+    assert "Spanish (spa_Latn)" in client.messages[0]["content"]
+    assert "Chinese (zho_Hans)" in client.messages[1]["content"]
+    assert "Spanish (spa_Latn)" in client.messages[1]["content"]
+
+
 def test_zero_shot_batch_prompt_has_no_examples_block():
     client = _BatchClient([Completion("1. uno\n2. dos")])
     engine = RemoteLlmEngine(client, _Retriever([]), "eng", "spa", num_examples=0)
@@ -395,6 +421,17 @@ def test_batch_refusal_retries_segments_and_reports_failures():
     assert results[1].error == "refused"
     assert engine.translate("next").error is None
     assert results[1].error == "refused"
+
+
+def test_malformed_completion_retries_and_reports_failure():
+    client = _BatchClient([MalformedCompletionError([], "malformed") for _ in range(3)])
+    engine = RemoteLlmEngine(client, _Retriever([]), "spa", "eng", num_workers=1)
+
+    result = engine.translate("source")
+
+    assert result.translation == ""
+    assert result.error == "malformed"
+    assert len(client.calls) == 3
 
 
 def test_empty_source_is_skipped_and_empty_reply_is_retried():

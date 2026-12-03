@@ -68,6 +68,8 @@ def test_model_factory_passes_custom_prompt_to_engine() -> None:
     config = SimpleNamespace(
         src_lang="eng",
         trg_lang="spa",
+        src_lang_name="English",
+        trg_lang_name="Spanish",
         remote_llm=SimpleNamespace(
             num_workers=1,
             batch_size=1,
@@ -81,7 +83,7 @@ def test_model_factory_passes_custom_prompt_to_engine() -> None:
 
     factory.create_engine().translate("hello")
 
-    assert client.messages == [{"role": "user", "content": "custom eng: hello"}]
+    assert client.messages == [{"role": "user", "content": "custom English (eng): hello"}]
 
 
 def test_build_job_tracks_verse_refs_when_translation_retries_are_exhausted() -> None:

@@ -19,8 +19,13 @@ from ..translation_sources import TranslationSources
 from ..word_alignment_matrix import WordAlignmentMatrix
 from .example import Example
 from .example_retriever import ExampleRetriever
-from .llm_completion_client import Completion, LlmCompletionClient
-from .openrouter_llm_completion_client import ContentBlockError, RefusalError
+from .llm_completion_client import (
+    Completion,
+    ContentBlockError,
+    LlmCompletionClient,
+    MalformedCompletionError,
+    RefusalError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +88,8 @@ class RemoteLlmEngine(TranslationEngine):
         batch_size: int = 15,
         num_workers: int = 4,
         prompt: Optional[Mapping[str, Any]] = None,
+        source_language_name: Optional[str] = None,
+        target_language_name: Optional[str] = None,
     ) -> None:
         if num_examples < 0:
             raise ValueError("num_examples must be non-negative.")
@@ -96,6 +103,8 @@ class RemoteLlmEngine(TranslationEngine):
         self._example_retriever = example_retriever
         self._source_language = source_language
         self._target_language = target_language
+        self._source_language_label = self._language_label(source_language, source_language_name)
+        self._target_language_label = self._language_label(target_language, target_language_name)
         self._num_examples = num_examples
         self._batch_size = batch_size
         self._num_workers = num_workers
@@ -158,7 +167,7 @@ class RemoteLlmEngine(TranslationEngine):
                 translations = [self._complete_single(nonempty_sources[0])]
             else:
                 translations = self._complete_numbered(nonempty_sources)
-        except (ContentBlockError, RefusalError) as error:
+        except (ContentBlockError, RefusalError, MalformedCompletionError) as error:
             if len(nonempty_sources) == 1:
                 translations = [Completion("")]
                 errors[nonempty_indices[0]] = str(error)
@@ -168,7 +177,7 @@ class RemoteLlmEngine(TranslationEngine):
                 for index, source in zip(nonempty_indices, nonempty_sources, strict=True):
                     try:
                         translations.append(self._complete_single(source))
-                    except (ContentBlockError, RefusalError) as error:
+                    except (ContentBlockError, RefusalError, MalformedCompletionError) as error:
                         translations.append(Completion(""))
                         errors[index] = str(error)
         for index, translation in zip(nonempty_indices, translations, strict=True):
@@ -230,7 +239,7 @@ class RemoteLlmEngine(TranslationEngine):
         for attempt in range(self._MAX_COMPLETION_ATTEMPTS):
             try:
                 completion = self._completion_client.complete(messages, logprobs=logprobs)
-            except (ContentBlockError, RefusalError):
+            except (ContentBlockError, RefusalError, MalformedCompletionError):
                 if attempt + 1 == self._MAX_COMPLETION_ATTEMPTS:
                     raise
                 sleep(0.5 * (2**attempt))
@@ -270,8 +279,8 @@ class RemoteLlmEngine(TranslationEngine):
         format_options = self._example_format()
         escape_source = format_options["type"] == "text" and format_options.get("escape", False)
         values = {
-            "src_lang": self._source_language,
-            "trg_lang": self._target_language,
+            "src_lang": self._source_language_label,
+            "trg_lang": self._target_language_label,
             "source": escape(source, quote=False) if escape_source else source,
             "examples": "" if corpus_block else rendered_examples,
             "num_segments": len(sources),
@@ -286,6 +295,11 @@ class RemoteLlmEngine(TranslationEngine):
                 messages.append({"role": "system", "content": corpus_block})
         messages.append({"role": "user", "content": instruction.format(**values)})
         return messages
+
+    def _language_label(self, language_code: str, language_name: Optional[str]) -> str:
+        if language_name is None or not language_name.strip():
+            return language_code
+        return f"{language_name} ({language_code})"
 
     def _example_format(self) -> Dict[str, Any]:
         options = self._prompt.get("example_format")

@@ -45,6 +45,7 @@ class RemoteLlmBuildOptions(BaseModel):
 
     model: str
     max_tokens: int | None = None
+    temperature: float = Field(default=0.2, ge=0)
     num_examples: int = Field(default=100, ge=0)
     retrieval_method: Literal["tfidf", "coverage"] = "coverage"
     batch_size: int = Field(default=15, ge=1)
@@ -104,7 +105,10 @@ def run(args: dict) -> None:
             else ExampleRetrievalMethod.COVERAGE
         )
         with OpenRouterLlmCompletionClient(
-            model=SETTINGS.remote_llm.model, api_key=api_key, max_tokens=SETTINGS.remote_llm.max_tokens
+            model=SETTINGS.remote_llm.model,
+            api_key=api_key,
+            max_tokens=SETTINGS.remote_llm.max_tokens,
+            temperature=SETTINGS.remote_llm.temperature,
         ) as completion_client:
             job = RemoteLlmEngineBuildJob(
                 SETTINGS,
@@ -132,8 +136,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Builds a remote LLM translation engine.")
     parser.add_argument("--engine-id", required=True, type=str, help="Engine id")
     parser.add_argument("--build-id", required=True, type=str, help="Build id")
-    parser.add_argument("--src-lang", required=True, type=str, help="Source language name")
-    parser.add_argument("--trg-lang", required=True, type=str, help="Target language name")
+    parser.add_argument("--src-lang", required=True, type=str, help="Source language code")
+    parser.add_argument("--trg-lang", required=True, type=str, help="Target language code")
+    parser.add_argument("--src-lang-name", type=str, help="Source language name")
+    parser.add_argument("--trg-lang-name", type=str, help="Target language name")
     parser.add_argument("--clearml", default=False, action="store_true", help="Initializes a ClearML task")
     parser.add_argument("--build-options", required=True, type=str, help="JSON build configurations")
     args = parser.parse_args()

@@ -38,6 +38,8 @@ class RemoteLlmModelFactory(NmtModelFactory):
             self._batch_size,
             self._num_workers,
             getattr(self._config.remote_llm, "prompt", None),
+            getattr(self._config, "src_lang_name", None),
+            getattr(self._config, "trg_lang_name", None),
         )
 
     def init_example_retriever(self, corpus: ParallelTextCorpus) -> None:
