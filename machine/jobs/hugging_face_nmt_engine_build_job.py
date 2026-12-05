@@ -42,30 +42,21 @@ class HuggingFaceNmtEngineBuildJob(NmtEngineBuildJobBase):
     def _get_progress_reporter(
         self, progress: Optional[Callable[[ProgressStatus], None]], corpus_size: int
     ) -> PhasedProgressReporter:
-        if corpus_size > 0:
-            if self._config.align_pretranslations:
-                phases = [
-                    Phase(message="Training NMT model", percentage=0.8, stage="train"),
-                    Phase(message="Pretranslating segments", percentage=0.1, stage="inference"),
-                    Phase(message="Aligning segments", percentage=0.1, stage="align"),
-                ]
-            else:
-                phases = [
-                    Phase(message="Training NMT model", percentage=0.9, stage="train"),
-                    Phase(message="Pretranslating segments", percentage=0.1, stage="inference"),
-                ]
-        else:
-            if self._config.align_pretranslations:
-                phases = [
-                    Phase(message="Pretranslating segments", percentage=0.9, stage="inference"),
-                    Phase(message="Aligning segments", percentage=0.1, stage="align"),
-                ]
-            else:
-                phases = [Phase(message="Pretranslating segments", percentage=1.0, stage="inference")]
+        optional_phases = []
         if self._config.get("post_edit_model"):
-            phases = [Phase(p.message, p.percentage * 0.9, p.report_steps, p.stage) for p in phases]
-            index = next(i for i, phase in enumerate(phases) if phase.stage == "inference") + 1
-            phases.insert(index, Phase(message="Postediting pretranslations", percentage=0.1, stage="post_edit"))
+            optional_phases.append(Phase(message="Postediting pretranslations", percentage=0.1, stage="post_edit"))
+        if self._config.align_pretranslations:
+            optional_phases.append(Phase(message="Aligning segments", percentage=0.1, stage="align"))
+
+        remaining_percentage = 1.0 - 0.1 * len(optional_phases)
+        if corpus_size > 0:
+            phases = [
+                Phase(message="Training NMT model", percentage=remaining_percentage - 0.1, stage="train"),
+                Phase(message="Pretranslating segments", percentage=0.1, stage="inference"),
+            ]
+        else:
+            phases = [Phase(message="Pretranslating segments", percentage=remaining_percentage, stage="inference")]
+        phases.extend(optional_phases)
         return PhasedProgressReporter(progress, phases)
 
     def _respond_to_no_training_corpus(self) -> Tuple[int, float]:

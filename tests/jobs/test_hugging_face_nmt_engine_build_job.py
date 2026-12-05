@@ -7,7 +7,7 @@ from typing import Callable, Iterator, List
 from unittest.mock import patch
 
 from decoy import Decoy, matchers
-from pytest import raises
+from pytest import approx, mark, raises
 from testutils.mock_llm_completion_client import MockLlmCompletionClient
 from testutils.mock_settings import MockSettings
 
@@ -43,6 +43,32 @@ from machine.translation.llm import (
     RefusalError,
 )
 from machine.utils import CanceledError, ContextManagedGenerator
+
+
+@mark.parametrize(
+    "corpus_size, align, post_edit, stages, percentages",
+    [
+        (1, False, False, ["train", "inference"], [0.9, 0.1]),
+        (1, True, False, ["train", "inference", "align"], [0.8, 0.1, 0.1]),
+        (1, False, True, ["train", "inference", "post_edit"], [0.8, 0.1, 0.1]),
+        (1, True, True, ["train", "inference", "post_edit", "align"], [0.7, 0.1, 0.1, 0.1]),
+        (0, False, False, ["inference"], [1.0]),
+        (0, True, False, ["inference", "align"], [0.9, 0.1]),
+        (0, False, True, ["inference", "post_edit"], [0.9, 0.1]),
+        (0, True, True, ["inference", "post_edit", "align"], [0.8, 0.1, 0.1]),
+    ],
+)
+def test_progress_phases(
+    decoy: Decoy, corpus_size: int, align: bool, post_edit: bool, stages: List[str], percentages: List[float]
+) -> None:
+    env = _TestEnvironment(decoy)
+    env.config.update({"align_pretranslations": align, "post_edit_model": "openai/example" if post_edit else None})
+
+    phases = env.job._get_progress_reporter(None, corpus_size).phases
+
+    assert [phase.stage for phase in phases] == stages
+    assert [phase.percentage for phase in phases] == approx(percentages)
+    assert sum(phase.percentage for phase in phases) == approx(1.0)
 
 
 def test_run(decoy: Decoy) -> None:
