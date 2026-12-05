@@ -1,8 +1,3 @@
-from ...utils.packages import is_sklearn_available
-
-if not is_sklearn_available():
-    raise RuntimeError('sklearn is not installed. Install sil-machine with the "llm" extra.')
-
 from .completion_finish_reason import CompletionFinishReason
 from .context_verse import ContextVerse
 from .coverage_example_retriever import CoverageExampleRetriever
@@ -15,6 +10,7 @@ from .llm_completion_client import (
     CompletionError,
     ContentBlockError,
     LlmCompletionClient,
+    LlmUsageSummary,
     MalformedCompletionError,
     RefusalError,
     TokenLogprob,
@@ -25,6 +21,7 @@ from .openrouter_llm_completion_client import OpenRouterLlmCompletionClient
 from .post_edit_batch_error import PostEditBatchError
 from .post_edit_result import PostEditResult
 from .post_edit_segment import PostEditSegment
+from .remote_llm_engine import RemoteLlmEngine
 from .tfidf_example_retriever import TfidfExampleRetriever
 from .top_k_example_retriever import TopKExampleRetriever
 
@@ -42,10 +39,12 @@ __all__ = [
     "LlmCompletionClient",
     "LlmPostEditor",
     "MalformedCompletionError",
+    "LlmUsageSummary",
     "OpenRouterLlmCompletionClient",
     "PostEditBatchError",
     "PostEditResult",
     "PostEditSegment",
+    "RemoteLlmEngine",
     "RefusalError",
     "TokenLogprob",
     "TfidfExampleRetriever",

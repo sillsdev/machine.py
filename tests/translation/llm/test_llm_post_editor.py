@@ -268,6 +268,28 @@ def test_post_edit_system_instruction_languages() -> None:
     assert "from English to Spanish" in client.requests[0]["messages"][0]["content"]
 
 
+def test_post_edit_language_names_are_combined_with_codes_in_prompt() -> None:
+    client = MockLlmCompletionClient([_create_answer()])
+    post_editor = LlmPostEditor(
+        client,
+        MockExampleRetriever(_EXAMPLES),
+        "eng",
+        "spa",
+        source_language_name="English",
+        target_language_name="Spanish",
+    )
+
+    post_editor.post_edit(PostEditSegment("the dog", "la perro"))
+
+    system_instruction = client.requests[0]["messages"][0]["content"]
+    prompt = _get_prompt(client)
+    assert "from English (eng) to Spanish (spa)" in system_instruction
+    assert "Source (English (eng)):" in prompt
+    assert '<source lang="eng">the dog</source>' in prompt
+    assert '<target lang="spa">el gato</target>' in prompt
+    assert '<draft_translation lang="spa">' in prompt
+
+
 @pytest.mark.parametrize(
     "include_justification,keys",
     [(False, ["translation"]), (True, ["changed", "justification", "translation"])],

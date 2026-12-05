@@ -1,10 +1,12 @@
+from __future__ import annotations
+
 import binascii
 import json
 import logging
 import os
 from base64 import b64decode
 from datetime import datetime, timezone
-from typing import Callable, Optional, Union, cast
+from typing import TYPE_CHECKING, Callable, Optional, Union, cast
 
 from clearml import Task
 from dynaconf.base import Settings
@@ -14,12 +16,27 @@ from ..utils.canceled_error import CanceledError
 from ..utils.phased_progress_reporter import PhaseProgressStatus
 from ..utils.progress_status import ProgressStatus
 
+if TYPE_CHECKING:
+    from ..translation.llm.llm_completion_client import LlmUsageSummary
+
 
 class ProgressInfo:
     last_percent_completed: Union[int, None] = 0
     last_message: Union[str, None] = ""
     last_progress_time: Union[datetime, None] = None
     last_check_canceled_time: Union[datetime, None] = None
+
+
+def report_clearml_llm_usage(task: Task, usage: LlmUsageSummary, prefix: str = "llm") -> None:
+    task_logger = task.get_logger()
+    for metric, value in (
+        ("request_count", usage.request_count),
+        ("prompt_tokens", usage.input_token_count),
+        ("completion_tokens", usage.output_token_count),
+        ("reported_cost_usd", usage.reported_cost),
+        ("unpriced_request_count", usage.unpriced_request_count),
+    ):
+        task_logger.report_single_value(name=f"{prefix}_{metric}", value=value)
 
 
 def get_clearml_check_canceled(progress_info: ProgressInfo, task: Task) -> Callable[[], None]:
@@ -143,16 +160,20 @@ def update_settings(
         except TypeError as e:
             raise TypeError(f"Build options could not be parsed: {e}") from e
         try:
-            model.model_validate(build_options)
+            validated_build_options = model.model_validate(build_options)
         except ValidationError as e:
             raise ValueError(f"Invalid build options: {e}") from e
         settings.update({settings.model_type: build_options})
         if "align_pretranslations" in build_options:
             settings.update({"align_pretranslations": build_options["align_pretranslations"]})
+        if "post_edit_model" in build_options:
+            settings.update({"post_edit_model": getattr(validated_build_options, "post_edit_model")})
         if "thot_align" in build_options:
             settings.update({"thot_align": build_options["thot_align"]})
         if "thot_mt" in build_options:
             settings.update({"thot_mt": build_options["thot_mt"]})
+        if "remote_llm" in build_options:
+            settings.update({"remote_llm": build_options["remote_llm"]})
         if task is not None and "tags" in build_options:
             tags = build_options["tags"]
             if isinstance(tags, str) or (isinstance(tags, list) and all(isinstance(tag, str) for tag in tags)):
