@@ -36,9 +36,9 @@ class ParatextProjectQuoteConventionDetector:
 
             handler = QuoteConventionDetector()
 
-            with self._paratext_project_file_handler.open(file_name) as sfm_file:
-                usfm: str = sfm_file.read().decode(self._settings.encoding)
             try:
+                with self._paratext_project_file_handler.open(file_name) as sfm_file:
+                    usfm: str = sfm_file.read().decode(self._settings.encoding)
                 parse_usfm(usfm, handler, self._settings.stylesheet, self._settings.versification)
             except Exception as e:
                 error_message = (

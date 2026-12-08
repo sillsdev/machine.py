@@ -45,22 +45,22 @@ class ParatextProjectTextUpdaterBase(ABC):
         file_name: str = self._settings.get_book_file_name(book_id)
         if not self._paratext_project_file_handler.exists(file_name):
             return None
-        with self._paratext_project_file_handler.open(file_name) as sfm_file:
-            usfm: str = sfm_file.read().decode(self._settings.encoding)
-        handler = UpdateUsfmParserHandler(
-            rows,
-            None if full_name is None else f"- {full_name}",
-            text_behavior,
-            paragraph_behavior,
-            embed_behavior,
-            style_behavior,
-            preserve_paragraph_styles,
-            update_block_handlers=update_block_handlers,
-            remarks=remarks,
-            error_handler=error_handler,
-            compare_segments=compare_segments,
-        )
         try:
+            with self._paratext_project_file_handler.open(file_name) as sfm_file:
+                usfm: str = sfm_file.read().decode(self._settings.encoding)
+            handler = UpdateUsfmParserHandler(
+                rows,
+                None if full_name is None else f"- {full_name}",
+                text_behavior,
+                paragraph_behavior,
+                embed_behavior,
+                style_behavior,
+                preserve_paragraph_styles,
+                update_block_handlers=update_block_handlers,
+                remarks=remarks,
+                error_handler=error_handler,
+                compare_segments=compare_segments,
+            )
             tokenizer = UsfmTokenizer(self._settings.stylesheet)
             tokens = tokenizer.tokenize(usfm)
             tokens = filter_tokens_by_chapter(tokens, chapters)
