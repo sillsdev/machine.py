@@ -18,7 +18,7 @@ def test_analyze_usfm_versification_invalid_utf8_reports_location() -> None:
     env = _TestEnvironment(files={"41MATTest.SFM": ""})
 
     with patch.object(MemoryParatextProjectFileHandler, "open", return_value=BytesIO(content)):
-        with pytest.raises(RuntimeError, match=r"parsing the usfm for '41MATTest\.SFM' in project Test") as exc_info:
+        with pytest.raises(RuntimeError, match=r"parsing the usfm for '41MATTest\.SFM' in project Test"):
             env.analyze_usfm_versification(only_books=["MAT"])
 
 
