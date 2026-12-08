@@ -28,7 +28,7 @@ def test_update_usfm_invalid_utf8_reports_location() -> None:
     updater = MemoryParatextProjectTextUpdater({"41MATTest.SFM": ""}, DefaultParatextProjectSettings())
 
     with patch.object(MemoryParatextProjectFileHandler, "open", return_value=BytesIO(content)):
-        with pytest.raises(RuntimeError, match="parsing the usfm for 'MAT' in project Test") as exc_info:
+        with pytest.raises(RuntimeError, match="parsing the usfm for 'MAT' in project Test"):
             updater.update_usfm("MAT")
 
 
