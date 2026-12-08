@@ -46,6 +46,7 @@ class NmtEngineBuildJobBase(TranslationEngineBuildJob, ABC):
         self._nmt_model_factory = nmt_model_factory
         self._alignment_model_factory = word_alignment_model_factory
         self._post_edit_usage_reporter = post_edit_usage_reporter
+        self.training_alignment_score: Optional[float] = None
         self._alignment_model_factory.init()
 
     def _batch_inference(
@@ -54,6 +55,7 @@ class NmtEngineBuildJobBase(TranslationEngineBuildJob, ABC):
         progress_reporter: PhasedProgressReporter,
         check_canceled: Optional[Callable[[], None]],
     ) -> None:
+        self.training_alignment_score = None
         with self._translation_file_service.get_source_pretranslations() as src_pretranslations:
             inference_step_count = sum(1 for _ in src_pretranslations)
         with ExitStack() as stack:
@@ -266,6 +268,34 @@ class NmtEngineBuildJobBase(TranslationEngineBuildJob, ABC):
                         pt_info["alignment"] = AlignedWordPair.to_string(word_pairs, include_scores=True)
                         yield pt_info
                     index += len(pt_batch)
+
+                score_total = 0.0
+                score_count = 0
+                with parallel_training_corpus.tokenize(tokenizer, force=True).get_rows() as training_rows:
+                    for row_batch in batch(training_rows, batch_size):
+                        if check_canceled is not None:
+                            check_canceled()
+                        segments = [(lowercase(row.source_segment), lowercase(row.target_segment)) for row in row_batch]
+                        if transductive_model is not None:
+                            alignments = [
+                                transductive_model.get_training_alignment(index + offset)
+                                for offset in range(len(row_batch))
+                            ]
+                        else:
+                            alignments = alignment_model.align_batch(segments)
+                        for (source_segment, target_segment), alignment in zip(segments, alignments, strict=True):
+                            word_pairs = alignment.to_aligned_word_pairs(include_null=True)
+                            if not word_pairs:
+                                continue
+                            alignment_model.compute_aligned_word_pair_scores(source_segment, target_segment, word_pairs)
+                            score_total += sum(round(pair.translation_score, 8) for pair in word_pairs) / len(
+                                word_pairs
+                            )
+                            score_count += 1
+                        index += len(row_batch)
+                if score_count:
+                    self.training_alignment_score = score_total / score_count
+                    logger.info("Average training alignment score: %.8f", self.training_alignment_score)
 
     @abstractmethod
     def _translate(
