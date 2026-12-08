@@ -1,6 +1,12 @@
+from io import BytesIO
 from typing import Dict, List, Optional
+from unittest.mock import patch
 
-from testutils.memory_paratext_project_file_handler import DefaultParatextProjectSettings
+import pytest
+from testutils.memory_paratext_project_file_handler import (
+    DefaultParatextProjectSettings,
+    MemoryParatextProjectFileHandler,
+)
 from testutils.memory_paratext_project_quote_convention_detector import MemoryParatextProjectQuoteConventionDetector
 
 from machine.corpora import ParatextProjectSettings
@@ -18,6 +24,15 @@ standard_english_quote_convention: Optional[QuoteConvention] = STANDARD_QUOTE_CO
 standard_french_quote_convention: Optional[QuoteConvention] = STANDARD_QUOTE_CONVENTIONS.get_quote_convention_by_name(
     "standard_french"
 )
+
+
+def test_get_quote_convention_invalid_utf8_reports_location() -> None:
+    content = b"\\id MAT\n\\c 1\n\\v 1 \xe2\x80x94"
+    env = _TestEnvironment(files={"41MATTest.SFM": ""})
+
+    with patch.object(MemoryParatextProjectFileHandler, "open", return_value=BytesIO(content)):
+        with pytest.raises(RuntimeError, match=r"parsing the usfm for '41MATTest\.SFM' in project Test") as exc_info:
+            env.get_quote_convention("MAT")
 
 
 def test_get_quote_convention() -> None:
