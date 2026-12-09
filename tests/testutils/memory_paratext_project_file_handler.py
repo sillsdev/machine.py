@@ -75,8 +75,8 @@ class DefaultParatextProjectSettings(ParatextProjectSettings):
             translation_type,
             normalization_form,
             language,
-            visibility,
-            parent_guid,
-            parent_name,
+            visibility=visibility,
+            parent_guid=parent_guid,
+            parent_name=parent_name,
             allow_invisible_chars=allow_invisible_chars,
         )
