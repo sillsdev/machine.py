@@ -89,6 +89,21 @@ def test_utf_16_encoding_stream() -> None:
         assert versification.get_last_verse(47, 13) == 13
 
 
+def test_load_custom_versification_stream_uses_last_duplicate_segment() -> None:
+    stream = BytesIO(b"*ESG 4:8,-,a\n*ESG 4:8,-,b\n")
+    versification = Versification.load(stream, ENGLISH_VERSIFICATION, "custom")
+
+    reference = VerseRef("ESG", "4", "8", versification)
+    assert versification.verse_segments[reference.bbbcccvvv] == {"", "b"}
+
+
+def test_parse_builtin_versification_rejects_duplicate_segments() -> None:
+    src = "*ESG 4:8,-,a\n*ESG 4:8,-,b\n"
+
+    with raises(RuntimeError, match="duplicate segment"):
+        Versification.parse(StringIO(src), versification=Versification("English"))
+
+
 def test_builtin_versification_type() -> None:
     assert ENGLISH_VERSIFICATION.type == VersificationType.ENGLISH
     assert ORIGINAL_VERSIFICATION.type == VersificationType.ORIGINAL

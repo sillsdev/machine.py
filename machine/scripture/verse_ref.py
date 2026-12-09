@@ -1078,6 +1078,7 @@ def _parse_versification(
     versification: Optional[Versification] = None,
     fallback_name: Optional[str] = None,
 ) -> Versification:
+    is_builtin = versification is not None and versification.type != VersificationType.UNKNOWN and fallback_name is None
     line_num = 1
     for line in stream:
         line = line.strip()
@@ -1110,7 +1111,7 @@ def _parse_versification(
         elif parsed_line.type == _LineType.VERSE_SEGMENTS:
             if parsed_line.line.find("#") != -1:
                 raise _syntax_error("invalid verse segments line", parsed_line.line_num)
-            _parse_verse_segments_line(versification, parsed_line, is_builtin=filename is None)
+            _parse_verse_segments_line(versification, parsed_line, is_builtin)
         line_num += 1
 
     assert versification is not None
