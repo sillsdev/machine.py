@@ -48,6 +48,7 @@ class ParatextProjectSettingsParserBase(ABC):
                 self._paratext_project_file_handler.open("custom.vrs"),
                 versification,
                 versification_name,
+                filename="custom.vrs",
             )
         stylesheet_file_name: str = settings_tree.getroot().findtext("StyleSheet", "usfm.sty")
         if (

@@ -1,6 +1,8 @@
 from testutils.corpora_test_helpers import USFM_TEST_PROJECT_PATH
+from testutils.memory_paratext_project_settings_parser import MemoryParatextProjectSettingsParser
 
 from machine.corpora import FileParatextProjectSettingsParser, UsfmStyleType, UsfmTextType
+from machine.scripture import VerseRef
 
 
 def test_parse() -> None:
@@ -28,6 +30,25 @@ def test_parse_custom_stylesheet() -> None:
     test_tag = settings.stylesheet.get_tag("test")
     assert test_tag.style_type is UsfmStyleType.CHARACTER
     assert test_tag.text_type is UsfmTextType.OTHER
+
+
+def test_parse_custom_versification_with_duplicate_segments() -> None:
+    settings_xml = (
+        "<Settings><Guid>guid</Guid><Name>Test</Name><FullName>Test</FullName>"
+        "<Encoding>65001</Encoding><Versification>4</Versification>"
+        "<BiblicalTermsListSetting>Project::ProjectBiblicalTerms.xml</BiblicalTermsListSetting></Settings>"
+    )
+    parser = MemoryParatextProjectSettingsParser(
+        {
+            "Settings.xml": settings_xml,
+            "custom.vrs": "*ESG 4:8,-,a\n*ESG 4:8,-,b\n",
+        }
+    )
+
+    settings = parser.parse()
+
+    reference = VerseRef("ESG", "4", "8", settings.versification)
+    assert settings.versification.verse_segments[reference.bbbcccvvv] == {"", "b"}
 
 
 def test_is_daughter_project() -> None:
