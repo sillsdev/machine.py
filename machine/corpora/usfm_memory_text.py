@@ -17,8 +17,17 @@ class UsfmMemoryText(UsfmTextBase):
         versification: Optional[Versification] = None,
         include_markers: bool = False,
         include_all_text: bool = False,
+        allow_invisible_chars: bool = False,
     ) -> None:
-        super().__init__(id, stylesheet, encoding, versification, include_markers, include_all_text)
+        super().__init__(
+            id,
+            stylesheet,
+            encoding,
+            versification,
+            include_markers,
+            include_all_text,
+            allow_invisible_chars=allow_invisible_chars,
+        )
 
         self._usfm = usfm
 

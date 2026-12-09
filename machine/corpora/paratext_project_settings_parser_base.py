@@ -103,6 +103,7 @@ class ParatextProjectSettingsParserBase(ABC):
         normalization_form: str = settings_tree.getroot().findtext("NormalizationForm", "Undefined")
 
         language: str = settings_tree.getroot().findtext("Language", "")
+        allow_invisible_chars: bool = settings_tree.getroot().findtext("AllowInvisibleChars") == "T"
 
         settings = ParatextProjectSettings(
             guid,
@@ -124,6 +125,7 @@ class ParatextProjectSettingsParserBase(ABC):
             visibility,
             parent_guid,
             parent_name,
+            allow_invisible_chars=allow_invisible_chars,
         )
 
         if self.parent_paratext_project_settings is not None and settings.has_parent:
