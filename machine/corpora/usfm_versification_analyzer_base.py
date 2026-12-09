@@ -47,7 +47,13 @@ class UsfmVersificationAnalyzerBase:
             try:
                 with self._paratext_project_file_handler.open(file_name) as sfm_file:
                     usfm: str = sfm_file.read().decode(self._settings.encoding)
-                parse_usfm(usfm, handler, self._settings.stylesheet, self._settings.versification)
+                parse_usfm(
+                    usfm,
+                    handler,
+                    self._settings.stylesheet,
+                    self._settings.versification,
+                    allow_invisible_chars=self._settings.allow_invisible_chars,
+                )
             except Exception as e:
                 error_message = (
                     f"An error occurred while parsing the usfm for '{file_name}'"

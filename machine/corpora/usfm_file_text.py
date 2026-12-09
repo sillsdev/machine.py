@@ -20,8 +20,18 @@ class UsfmFileText(UsfmTextBase):
         include_markers: bool = False,
         include_all_text: bool = False,
         project: Optional[str] = None,
+        allow_invisible_chars: bool = False,
     ) -> None:
-        super().__init__(id, stylesheet, encoding, versification, include_markers, include_all_text, project)
+        super().__init__(
+            id,
+            stylesheet,
+            encoding,
+            versification,
+            include_markers,
+            include_all_text,
+            project,
+            allow_invisible_chars,
+        )
 
         self._filename = Path(filename)
 

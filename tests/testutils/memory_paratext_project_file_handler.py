@@ -52,6 +52,8 @@ class DefaultParatextProjectSettings(ParatextProjectSettings):
         translation_type: str = "Standard",
         normalization_form: str = "Undefined",
         language: str = "",
+        visibility: Optional[str] = None,
+        allow_invisible_chars: bool = False,
         parent_guid: Optional[str] = None,
         parent_name: Optional[str] = None,
     ):
@@ -73,6 +75,8 @@ class DefaultParatextProjectSettings(ParatextProjectSettings):
             translation_type,
             normalization_form,
             language,
+            visibility,
             parent_guid,
             parent_name,
+            allow_invisible_chars=allow_invisible_chars,
         )
