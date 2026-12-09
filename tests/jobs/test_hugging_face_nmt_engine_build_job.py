@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from io import StringIO
 from pathlib import Path
 from typing import Callable, Iterator, List
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from decoy import Decoy, matchers
 from pytest import approx, mark, raises
@@ -276,6 +276,55 @@ def test_training_alignment_score_absent_without_training_rows(decoy: Decoy) -> 
     env = _TestEnvironment(decoy, transductive=True)
     env.job.run()
     assert env.job.training_alignment_score is None
+
+
+def test_training_alignment_score_skips_empty_rows(decoy: Decoy) -> None:
+    env = _TestEnvironment(decoy, transductive=True, num_pretranslations=0, batch_size=2)
+    decoy.when(env.translation_file_service.create_source_corpus()).then_return(
+        DictionaryTextCorpus(
+            MemoryText(
+                "text",
+                [
+                    TextRow("text", 1, ["Uno"]),
+                    TextRow("text", 2, ["Dos"]),
+                    TextRow("text", 3, []),
+                    TextRow("text", 4, ["Cuatro"]),
+                ],
+            )
+        )
+    )
+    decoy.when(env.translation_file_service.create_target_corpus()).then_return(
+        DictionaryTextCorpus(
+            MemoryText(
+                "text",
+                [
+                    TextRow("text", 1, ["One"]),
+                    TextRow("text", 2, []),
+                    TextRow("text", 3, ["Three"]),
+                    TextRow("text", 4, ["Four"]),
+                ],
+            )
+        )
+    )
+    matrices = [
+        WordAlignmentMatrix.from_word_pairs(1, 1, [(0, 0)]),
+        WordAlignmentMatrix.from_word_pairs(1, 0, []),
+        WordAlignmentMatrix.from_word_pairs(0, 1, []),
+        WordAlignmentMatrix.from_word_pairs(1, 1, [(0, 0)]),
+    ]
+
+    def score_pairs(source_segment, target_segment, word_pairs) -> None:
+        for pair in word_pairs:
+            pair.translation_score = 0.9 if source_segment and target_segment else 0.1
+
+    decoy.when(
+        env.model.compute_aligned_word_pair_scores(matchers.Anything(), matchers.Anything(), matchers.Anything())
+    ).then_do(score_pairs)
+    with patch.object(env.model, "get_training_alignment", side_effect=matrices) as get_alignment:
+        env.job.run()
+
+    assert env.job.training_alignment_score == approx(0.9)
+    assert get_alignment.call_args_list == [call(0), call(1), call(2), call(3)]
 
 
 def test_cancel(decoy: Decoy) -> None:

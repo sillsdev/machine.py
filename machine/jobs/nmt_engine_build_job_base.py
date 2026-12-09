@@ -283,7 +283,11 @@ class NmtEngineBuildJobBase(TranslationEngineBuildJob, ABC):
                             ]
                         else:
                             alignments = alignment_model.align_batch(segments)
-                        for (source_segment, target_segment), alignment in zip(segments, alignments, strict=True):
+                        for row, (source_segment, target_segment), alignment in zip(
+                            row_batch, segments, alignments, strict=True
+                        ):
+                            if row.is_empty:
+                                continue
                             word_pairs = alignment.to_aligned_word_pairs(include_null=True)
                             if not word_pairs:
                                 continue
