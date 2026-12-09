@@ -1,11 +1,25 @@
-from io import StringIO
+from io import BytesIO, StringIO
 from typing import Dict, List, Optional, Set
+from unittest.mock import patch
 
-from testutils.memory_paratext_project_file_handler import DefaultParatextProjectSettings
+import pytest
+from testutils.memory_paratext_project_file_handler import (
+    DefaultParatextProjectSettings,
+    MemoryParatextProjectFileHandler,
+)
 from testutils.memory_usfm_versification_analyzer import MemoryUsfmVersificationAnalyzer
 
 from machine.corpora import ParatextProjectSettings, UsfmVersificationAnalysis, UsfmVersificationDiagnosticType
 from machine.scripture import ENGLISH_VERSIFICATION, ORIGINAL_VERSIFICATION, Versification
+
+
+def test_analyze_usfm_versification_invalid_utf8_reports_location() -> None:
+    content = b"\\id MAT\n\\c 1\n\\v 1 \xe2\x80x94"
+    env = _TestEnvironment(files={"41MATTest.SFM": ""})
+
+    with patch.object(MemoryParatextProjectFileHandler, "open", return_value=BytesIO(content)):
+        with pytest.raises(RuntimeError, match=r"parsing the usfm for '41MATTest\.SFM' in project Test"):
+            env.analyze_usfm_versification(only_books=["MAT"])
 
 
 def test_no_errors():

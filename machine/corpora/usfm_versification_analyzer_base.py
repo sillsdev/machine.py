@@ -44,9 +44,9 @@ class UsfmVersificationAnalyzerBase:
             if book_nums_and_chapters is not None and book_id_to_number(book_id) not in book_nums_and_chapters:
                 continue
 
-            with self._paratext_project_file_handler.open(file_name) as sfm_file:
-                usfm: str = sfm_file.read().decode(self._settings.encoding)
             try:
+                with self._paratext_project_file_handler.open(file_name) as sfm_file:
+                    usfm: str = sfm_file.read().decode(self._settings.encoding)
                 parse_usfm(usfm, handler, self._settings.stylesheet, self._settings.versification)
             except Exception as e:
                 error_message = (

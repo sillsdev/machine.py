@@ -1,8 +1,12 @@
+from io import BytesIO
 from typing import Iterable, List, Optional, Sequence, Tuple, Union
+from unittest.mock import patch
 
+import pytest
 from testutils.corpora_test_helpers import USFM_TEST_PROJECT_PATH, ignore_line_endings
 from testutils.memory_paratext_project_file_handler import (
     DefaultParatextProjectSettings,
+    MemoryParatextProjectFileHandler,
     MemoryParatextProjectTextUpdater,
 )
 
@@ -17,6 +21,15 @@ from machine.corpora import (
     UsfmUpdateBlockHandler,
 )
 from machine.scripture import ORIGINAL_VERSIFICATION
+
+
+def test_update_usfm_invalid_utf8_reports_location() -> None:
+    content = b"\\id MAT\n\\c 1\n\\v 1 \xe2\x80x94"
+    updater = MemoryParatextProjectTextUpdater({"41MATTest.SFM": ""}, DefaultParatextProjectSettings())
+
+    with patch.object(MemoryParatextProjectFileHandler, "open", return_value=BytesIO(content)):
+        with pytest.raises(RuntimeError, match="parsing the usfm for 'MAT' in project Test"):
+            updater.update_usfm("MAT")
 
 
 def test_get_usfm_verse_char_style() -> None:
