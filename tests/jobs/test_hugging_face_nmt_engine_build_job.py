@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from io import StringIO
 from pathlib import Path
 from typing import Callable, Iterator, List
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from decoy import Decoy, matchers
 from pytest import approx, mark, raises
@@ -204,6 +204,127 @@ def test_run_batched_inductive(decoy: Decoy) -> None:
     for pretranslation in pretranslations:
         assert len(pretranslation["alignment"]) > 0
     assert env.align_batch_sizes == [2, 1]
+
+
+def test_training_alignment_score_transductive(decoy: Decoy) -> None:
+    env, matrices, seen_segments = _training_alignment_score_environment(decoy, transductive=True)
+
+    def training_alignment(index: int) -> WordAlignmentMatrix:
+        env.training_alignment_requests.append(index)
+        return matrices[0 if index < 2 else index - 1]
+
+    with patch.object(env.model, "get_training_alignment", side_effect=training_alignment):
+        env.job.run()
+
+    assert env.job.training_alignment_score == approx(((0.80000000 + 0.20000001) / 2 + 0.6) / 2, abs=1e-12, rel=0)
+    assert seen_segments[-2:] == [(["uno"], ["one", "two"]), (["dos", "tres", "cuatro"], ["three"])]
+    assert env.training_alignment_requests == [0, 1, 2, 3]
+
+
+def test_training_alignment_score_inductive(decoy: Decoy) -> None:
+    env, matrices, seen_segments = _training_alignment_score_environment(decoy, transductive=False)
+
+    def align_batch(segments):
+        env.align_batch_sizes.append(len(segments))
+        return [
+            matrices[1] if source == ["uno"] else matrices[2] if source == ["dos", "tres", "cuatro"] else matrices[0]
+            for source, _ in segments
+        ]
+
+    with patch.object(env.model, "align_batch", side_effect=align_batch):
+        env.job.run()
+
+    assert env.job.training_alignment_score == approx(((0.80000000 + 0.20000001) / 2 + 0.6) / 2, abs=1e-12, rel=0)
+    assert seen_segments[-2:] == [(["uno"], ["one", "two"]), (["dos", "tres", "cuatro"], ["three"])]
+    assert env.align_batch_sizes == [1, 1, 1, 1]
+
+
+def _training_alignment_score_environment(decoy: Decoy, transductive: bool):
+    env = _TestEnvironment(decoy, transductive=transductive, num_pretranslations=2, batch_size=1)
+    source_corpus = DictionaryTextCorpus(
+        MemoryText("text", [TextRow("text", 1, ["Uno"]), TextRow("text", 2, ["Dos Tres Cuatro"])])
+    )
+    target_corpus = DictionaryTextCorpus(
+        MemoryText("text", [TextRow("text", 1, ["One Two"]), TextRow("text", 2, ["Three"])])
+    )
+    decoy.when(env.translation_file_service.create_source_corpus()).then_return(source_corpus)
+    decoy.when(env.translation_file_service.create_target_corpus()).then_return(target_corpus)
+    matrices = [
+        WordAlignmentMatrix.from_word_pairs(8, 8, [(index, index) for index in range(8)]),
+        WordAlignmentMatrix.from_word_pairs(1, 2, [(0, 0)]),
+        WordAlignmentMatrix.from_word_pairs(3, 1, [(0, 0)]),
+    ]
+    seen_segments = []
+
+    def score_pairs(source_segment, target_segment, word_pairs) -> None:
+        seen_segments.append((source_segment, target_segment))
+        for pair in word_pairs:
+            if source_segment == ["uno"]:
+                pair.translation_score = 0.800000001 if pair.source_index < 0 else 0.200000009
+            elif source_segment == ["dos", "tres", "cuatro"]:
+                pair.translation_score = 0.6
+            else:
+                pair.translation_score = 0.4
+
+    decoy.when(
+        env.model.compute_aligned_word_pair_scores(matchers.Anything(), matchers.Anything(), matchers.Anything())
+    ).then_do(score_pairs)
+    return env, matrices, seen_segments
+
+
+def test_training_alignment_score_absent_without_training_rows(decoy: Decoy) -> None:
+    env = _TestEnvironment(decoy, transductive=True)
+    env.job.run()
+    assert env.job.training_alignment_score is None
+
+
+def test_training_alignment_score_skips_empty_rows(decoy: Decoy) -> None:
+    env = _TestEnvironment(decoy, transductive=True, num_pretranslations=0, batch_size=2)
+    decoy.when(env.translation_file_service.create_source_corpus()).then_return(
+        DictionaryTextCorpus(
+            MemoryText(
+                "text",
+                [
+                    TextRow("text", 1, ["Uno"]),
+                    TextRow("text", 2, ["Dos"]),
+                    TextRow("text", 3, []),
+                    TextRow("text", 4, ["Cuatro"]),
+                ],
+            )
+        )
+    )
+    decoy.when(env.translation_file_service.create_target_corpus()).then_return(
+        DictionaryTextCorpus(
+            MemoryText(
+                "text",
+                [
+                    TextRow("text", 1, ["One"]),
+                    TextRow("text", 2, []),
+                    TextRow("text", 3, ["Three"]),
+                    TextRow("text", 4, ["Four"]),
+                ],
+            )
+        )
+    )
+    matrices = [
+        WordAlignmentMatrix.from_word_pairs(1, 1, [(0, 0)]),
+        WordAlignmentMatrix.from_word_pairs(1, 0, []),
+        WordAlignmentMatrix.from_word_pairs(0, 1, []),
+        WordAlignmentMatrix.from_word_pairs(1, 1, [(0, 0)]),
+    ]
+
+    def score_pairs(source_segment, target_segment, word_pairs) -> None:
+        for pair in word_pairs:
+            pair.translation_score = 0.9 if source_segment and target_segment else 0.1
+
+    decoy.when(
+        env.model.compute_aligned_word_pair_scores(matchers.Anything(), matchers.Anything(), matchers.Anything())
+    ).then_do(score_pairs)
+    with patch.object(env.model, "get_training_alignment", side_effect=matrices) as get_alignment:
+        env.job.run()
+
+    assert env.job.training_alignment_score == approx(0.9)
+    assert get_alignment.call_args_list == [call(0), call(1), call(2), call(3)]
 
 
 def test_cancel(decoy: Decoy) -> None:

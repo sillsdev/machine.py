@@ -121,6 +121,10 @@ def run(args: dict) -> None:
             train_corpus_size, _ = job.run(progress, check_canceled)
         if task is not None:
             task.get_logger().report_single_value(name="example_corpus_size", value=train_corpus_size)
+            if job.training_alignment_score is not None:
+                task.get_logger().report_single_value(
+                    name="training_alignment_score", value=job.training_alignment_score
+                )
             usage = completion_client.usage_summary
             report_clearml_llm_usage(task, usage)
         logger.info("Finished")

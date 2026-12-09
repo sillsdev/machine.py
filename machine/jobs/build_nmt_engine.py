@@ -78,6 +78,10 @@ def run(args: dict) -> None:
         train_corpus_size, _ = job.run(progress, check_canceled)
         if task is not None:
             task.get_logger().report_single_value(name="train_corpus_size", value=train_corpus_size)
+            if job.training_alignment_score is not None:
+                task.get_logger().report_single_value(
+                    name="training_alignment_score", value=job.training_alignment_score
+                )
         logger.info("Finished")
     except Exception as e:
         if task:
