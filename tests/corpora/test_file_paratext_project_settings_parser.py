@@ -20,6 +20,7 @@ def test_parse() -> None:
     assert settings.language_code == "en"
     assert settings.translation_type == "Standard"
     assert settings.visibility == "Public"
+    assert not settings.allow_invisible_chars
 
 
 def test_parse_custom_stylesheet() -> None:
@@ -35,6 +36,7 @@ def test_is_daughter_project() -> None:
     settings = parser.parse()
     assert settings.translation_type == "Standard"
     assert settings.visibility == "Public"
+    assert not settings.allow_invisible_chars
     assert settings.has_parent
     assert settings.is_daughter_project_of(settings)
     assert settings.parent is None

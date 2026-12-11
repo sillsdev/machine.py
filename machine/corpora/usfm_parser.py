@@ -22,8 +22,9 @@ def parse_usfm(
     stylesheet: Union[StrPath, UsfmStylesheet] = "usfm.sty",
     versification: Optional[Versification] = None,
     preserve_whitespace: bool = False,
+    allow_invisible_chars: bool = False,
 ) -> None:
-    parser = UsfmParser(usfm, handler, stylesheet, versification, preserve_whitespace)
+    parser = UsfmParser(usfm, handler, stylesheet, versification, preserve_whitespace, allow_invisible_chars)
     parser.process_tokens()
 
 
@@ -35,6 +36,7 @@ class UsfmParser:
         stylesheet: Union[StrPath, UsfmStylesheet] = "usfm.sty",
         versification: Optional[Versification] = None,
         tokens_preserve_whitespace: bool = False,
+        allow_invisible_chars: bool = False,
     ) -> None:
         if isinstance(stylesheet, UsfmStylesheet):
             self.stylesheet = stylesheet
@@ -50,6 +52,7 @@ class UsfmParser:
         self.state = UsfmParserState(self.stylesheet, versification, tokens)
         self.handler = handler
         self.tokens_preserve_whitespace = tokens_preserve_whitespace
+        self.allow_invisible_chars = allow_invisible_chars
 
     def process_tokens(self) -> None:
         while self.process_token():
@@ -404,8 +407,9 @@ class UsfmParser:
                 text = text[:-1]
 
             if self.handler is not None:
-                # Replace ~ with nbsp
-                text = text.replace("~", "\u00A0")
+                # Replace ~ with nbsp, if the project does not allow invisible characters
+                if not self.allow_invisible_chars:
+                    text = text.replace("~", "\u00A0")
 
                 # Replace // with <optbreak/>
                 for part in _OPT_BREAK_SPLITTER.split(text):

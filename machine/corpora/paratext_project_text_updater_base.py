@@ -69,10 +69,22 @@ class ParatextProjectTextUpdaterBase(ABC):
             parse_versification = self._settings.versification
             if not rows_versification.is_equivalent_to(self._settings.versification):
                 converter = ConvertUsfmVersificationHandler(rows_versification)
-                parse_usfm(tokens, converter, self._settings.stylesheet, self._settings.versification)
+                parse_usfm(
+                    tokens,
+                    converter,
+                    self._settings.stylesheet,
+                    self._settings.versification,
+                    allow_invisible_chars=self._settings.allow_invisible_chars,
+                )
                 tokens = converter.tokens
                 parse_versification = rows_versification
-            parse_usfm(tokens, handler, self._settings.stylesheet, parse_versification)
+            parse_usfm(
+                tokens,
+                handler,
+                self._settings.stylesheet,
+                parse_versification,
+                allow_invisible_chars=self._settings.allow_invisible_chars,
+            )
             return handler.get_usfm(self._settings.stylesheet)
         except Exception as e:
             error_message = (
