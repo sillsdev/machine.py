@@ -751,7 +751,13 @@ def convert_usfm(source: str, source_versification: Versification, target_versif
     handler = ConvertUsfmVersificationHandler(target_versification)
     tokenizer = UsfmTokenizer(settings.stylesheet)
     tokens = tokenizer.tokenize(source)
-    parse_usfm(tokens, handler, settings.stylesheet, settings.versification)
+    parse_usfm(
+        tokens,
+        handler,
+        settings.stylesheet,
+        settings.versification,
+        allow_invisible_chars=settings.allow_invisible_chars,
+    )
     return handler.get_usfm(settings.stylesheet)
 
 

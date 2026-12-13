@@ -32,6 +32,49 @@ def test_update_usfm_invalid_utf8_reports_location() -> None:
             updater.update_usfm("MAT")
 
 
+def test_update_usfm_preserves_invisible_chars_in_various_contexts() -> None:
+    source = r"""\id MAT - Test
+\c 1
+\v 1 Verse~1~Text
+\v 2 \w a~b\w*
+\v 3 Verse~//~Text
+\v 4 ~
+\v 5 ~  \p
+"""
+    settings = DefaultParatextProjectSettings(file_name_form="MAT", file_name_suffix="", allow_invisible_chars=True)
+    updater = MemoryParatextProjectTextUpdater({"MAT": source}, settings)
+
+    target = updater.update_usfm("MAT")
+
+    assert target is not None
+    assert "Verse~1~Text" in target
+    assert "a~b" in target
+    assert "Verse~//~Text" in target
+    assert "\\v 4 ~" in target
+    assert "\\v 5 ~\r\n\\p" in target
+
+
+def test_update_usfm_preserves_invisible_chars_in_unclosed_character_style() -> None:
+    source = r"""\id MAT - Test
+\c 1
+\v 1 \w a~b
+"""
+    settings = DefaultParatextProjectSettings(file_name_form="MAT", file_name_suffix="", allow_invisible_chars=True)
+    updater = MemoryParatextProjectTextUpdater({"MAT": source}, settings)
+
+    target = updater.update_usfm("MAT")
+
+    assert target is not None
+    assert "a~b" in target
+
+
+def test_update_usfm_handles_empty_usfm_with_invisible_chars() -> None:
+    settings = DefaultParatextProjectSettings(file_name_form="MAT", file_name_suffix="", allow_invisible_chars=True)
+    updater = MemoryParatextProjectTextUpdater({"MAT": ""}, settings)
+
+    assert updater.update_usfm("MAT") == ""
+
+
 def test_get_usfm_verse_char_style() -> None:
     rows = [
         UpdateUsfmRow(

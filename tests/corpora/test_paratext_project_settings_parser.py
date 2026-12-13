@@ -31,6 +31,12 @@ def test_normalization_form_default() -> None:
     assert settings.normalization_form == "Undefined"
 
 
+def test_allow_invisible_chars_true() -> None:
+    settings = _create_settings("<AllowInvisibleChars>T</AllowInvisibleChars>")
+
+    assert settings.allow_invisible_chars
+
+
 def _create_settings(additional_settings_xml: str = ""):
     files = {
         "Settings.xml": (

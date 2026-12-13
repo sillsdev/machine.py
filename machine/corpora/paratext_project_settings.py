@@ -28,6 +28,7 @@ class ParatextProjectSettings:
     parent_guid: Optional[str] = None
     parent_name: Optional[str] = None
     _parent: Optional["ParatextProjectSettings"] = None
+    allow_invisible_chars: bool = False
 
     def get_book_id(self, file_name: str) -> Optional[str]:
         """Returns None when the file name doesn't match the pattern of a book file name for the project."""

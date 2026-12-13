@@ -40,6 +40,7 @@ class ParatextTextCorpus(ScriptureTextCorpus):
                         include_markers,
                         include_all_text,
                         settings.name,
+                        settings.allow_invisible_chars,
                     )
                 )
 

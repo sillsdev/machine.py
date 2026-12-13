@@ -575,7 +575,35 @@ def test_get_rows_book_code_no_space() -> None:
     assert rows[0].text == "Verse 1 Text", str.join(",", [tr.text for tr in rows])
 
 
-def get_rows(usfm: str, include_markers: bool = False, include_all_text: bool = False) -> List[TextRow]:
+def test_get_rows_allow_invisible_chars_false() -> None:
+    rows: List[TextRow] = get_rows(
+        r"""\id MAT - Test
+\c 1
+\v 1 Verse~1~Text
+""",
+        allow_invisible_chars=False,
+    )
+    assert len(rows) == 1
+    assert rows[0].ref == ScriptureRef.parse("MAT 1:1")
+    assert rows[0].text == "Verse\u00A01\u00A0Text"
+
+
+def test_get_rows_allow_invisible_chars_true() -> None:
+    rows: List[TextRow] = get_rows(
+        r"""\id MAT - Test
+\c 1
+\v 1 Verse~1~Text
+""",
+        allow_invisible_chars=True,
+    )
+    assert len(rows) == 1
+    assert rows[0].ref == ScriptureRef.parse("MAT 1:1")
+    assert rows[0].text == "Verse~1~Text"
+
+
+def get_rows(
+    usfm: str, include_markers: bool = False, include_all_text: bool = False, allow_invisible_chars: bool = False
+) -> List[TextRow]:
     text = UsfmMemoryText(
         UsfmStylesheet("usfm.sty"),
         "utf-8",
@@ -583,6 +611,7 @@ def get_rows(usfm: str, include_markers: bool = False, include_all_text: bool = 
         usfm.strip().replace("\r\n", "\n").replace("\r", "\n") + "\r\n",
         include_markers=include_markers,
         include_all_text=include_all_text,
+        allow_invisible_chars=allow_invisible_chars,
     )
 
     return list(text.get_rows())

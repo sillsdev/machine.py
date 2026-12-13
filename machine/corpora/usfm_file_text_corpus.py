@@ -19,6 +19,7 @@ class UsfmFileTextCorpus(ScriptureTextCorpus):
         include_markers: bool = False,
         file_pattern: str = "*.SFM",
         include_all_text: bool = False,
+        allow_invisible_chars: bool = False,
     ) -> None:
         if versification is None:
             versification = ENGLISH_VERSIFICATION
@@ -29,7 +30,14 @@ class UsfmFileTextCorpus(ScriptureTextCorpus):
             if id:
                 texts.append(
                     UsfmFileText(
-                        stylesheet, encoding, id, sfm_filename, versification, include_markers, include_all_text
+                        stylesheet,
+                        encoding,
+                        id,
+                        sfm_filename,
+                        versification,
+                        include_markers,
+                        include_all_text,
+                        allow_invisible_chars=allow_invisible_chars,
                     )
                 )
         super().__init__(versification, texts)

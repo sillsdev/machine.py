@@ -28,6 +28,7 @@ class UsfmTextBase(ScriptureText):
         include_markers: bool,
         include_all_text: bool,
         project: Optional[str] = None,
+        allow_invisible_chars: bool = False,
     ) -> None:
         super().__init__(id, versification)
 
@@ -36,6 +37,7 @@ class UsfmTextBase(ScriptureText):
         self._include_markers = include_markers
         self._include_all_text = include_all_text
         self.project = project
+        self._allow_invisible_chars = allow_invisible_chars
 
     @abstractmethod
     def _create_stream_container(self) -> StreamContainer: ...
@@ -55,7 +57,14 @@ class UsfmTextBase(ScriptureText):
             )
             raise RuntimeError(error_message) from e
 
-        parser = UsfmParser(tokens, row_collector, self._stylesheet, self._versification, self._include_markers)
+        parser = UsfmParser(
+            tokens,
+            row_collector,
+            self._stylesheet,
+            self._versification,
+            self._include_markers,
+            self._allow_invisible_chars,
+        )
         try:
             parser.process_tokens()
         except Exception as e:
