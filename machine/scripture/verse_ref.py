@@ -690,9 +690,10 @@ class Versification:
         file: Union[StrPath, BinaryIO],
         base_versification: Optional[Versification] = None,
         fallback_name: Optional[str] = None,
+        filename: Optional[StrPath] = None,
     ) -> Versification:
         try:
-            return cls._load(file, base_versification, fallback_name, "utf-8-sig")
+            return cls._load(file, base_versification, fallback_name, "utf-8-sig", filename)
         except UnicodeError:
             if isinstance(file, PurePath) or isinstance(file, str):
                 encoding = detect_encoding(file)
@@ -700,7 +701,7 @@ class Versification:
                 file.seek(0)
                 encoding = detect_encoding_from_stream(file)
                 file.seek(0)
-            return cls._load(file, base_versification, fallback_name, encoding)
+            return cls._load(file, base_versification, fallback_name, encoding, filename)
 
     @classmethod
     def _load(
@@ -709,6 +710,7 @@ class Versification:
         base_versification: Optional[Versification],
         fallback_name: Optional[str],
         encoding: str,
+        filename: Optional[StrPath] = None,
     ) -> Versification:
         if isinstance(file, PurePath) or isinstance(file, str):
             with open(file, "r", encoding=encoding) as file_stream:
@@ -722,9 +724,9 @@ class Versification:
         versification = (
             None
             if base_versification is None or fallback_name is None
-            else Versification(fallback_name, None, base_versification)
+            else Versification(fallback_name, filename, base_versification)
         )
-        return cls.parse(file_stream, None, versification, fallback_name)
+        return cls.parse(file_stream, filename, versification, fallback_name)
 
     @classmethod
     def parse(
@@ -1078,6 +1080,7 @@ def _parse_versification(
     versification: Optional[Versification] = None,
     fallback_name: Optional[str] = None,
 ) -> Versification:
+    is_builtin = filename is None
     line_num = 1
     for line in stream:
         line = line.strip()
@@ -1110,7 +1113,7 @@ def _parse_versification(
         elif parsed_line.type == _LineType.VERSE_SEGMENTS:
             if parsed_line.line.find("#") != -1:
                 raise _syntax_error("invalid verse segments line", parsed_line.line_num)
-            _parse_verse_segments_line(versification, parsed_line, is_builtin=filename is None)
+            _parse_verse_segments_line(versification, parsed_line, is_builtin)
         line_num += 1
 
     assert versification is not None
