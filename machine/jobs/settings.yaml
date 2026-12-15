@@ -10,10 +10,10 @@ default:
     model: openai/gpt-6.1-terra
     max_tokens:
     temperature: 0.2
-    num_examples: 100
+    num_examples: 300
     retrieval_method: coverage
-    batch_size: 15
-    num_workers: 4
+    batch_size: 25
+    num_workers: 8
   huggingface:
     parent_model_name: facebook/nllb-200-distilled-1.3B
     train_params:

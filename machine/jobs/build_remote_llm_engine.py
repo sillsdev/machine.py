@@ -46,10 +46,10 @@ class RemoteLlmBuildOptions(BaseModel):
     model: str
     max_tokens: int | None = None
     temperature: float = Field(default=0.2, ge=0)
-    num_examples: int = Field(default=100, ge=0)
+    num_examples: int = Field(default=300, ge=0)
     retrieval_method: Literal["tfidf", "coverage"] = "coverage"
-    batch_size: int = Field(default=15, ge=1)
-    num_workers: int = Field(default=4, ge=1)
+    batch_size: int = Field(default=25, ge=1)
+    num_workers: int = Field(default=8, ge=1)
     prompt: RemoteLlmPromptOptions | None = None
     align_pretranslations: bool | None = None
     post_edit_model: str | None = Field(default=None, min_length=1)
