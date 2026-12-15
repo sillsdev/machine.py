@@ -123,16 +123,16 @@ def test_batches_limit_request_size_preserve_order_and_track_usage():
     results = engine.translate_batch(sources)
 
     assert [result.translation for result in results] == [f"target {i}" for i in range(31)]
-    assert len(client.calls) == 3
+    assert len(client.calls) == 2
     batch_sizes = [
         len(re.findall(r"^\d+\. source", call[-1]["content"], flags=re.MULTILINE)) or 1 for call in client.calls
     ]
-    assert sorted(batch_sizes) == [1, 15, 15]
+    assert sorted(batch_sizes) == [6, 25]
     assert client.max_active_calls > 1
-    assert client.usage_summary.request_count == 3
-    assert client.usage_summary.input_token_count == 300
-    assert client.usage_summary.output_token_count == 60
-    assert round(client.usage_summary.reported_cost, 6) == 0.3
+    assert client.usage_summary.request_count == 2
+    assert client.usage_summary.input_token_count == 200
+    assert client.usage_summary.output_token_count == 40
+    assert round(client.usage_summary.reported_cost, 6) == 0.2
     assert client.usage_summary.unpriced_request_count == 0
 
 
