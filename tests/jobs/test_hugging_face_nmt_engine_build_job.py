@@ -3,7 +3,7 @@ import os
 from contextlib import contextmanager
 from io import StringIO
 from pathlib import Path
-from typing import Callable, Iterator, List
+from typing import Callable, Generator, Iterator, List
 from unittest.mock import call, patch
 
 from decoy import Decoy, matchers
@@ -21,6 +21,7 @@ from machine.jobs import (
     TranslationFileService,
     WordAlignmentModelFactory,
 )
+from machine.jobs.nmt_engine_build_job_base import _parse_pretranslations, _with_verse_context
 from machine.jobs.remote_llm_engine_build_job import RemoteLlmEngineBuildJob
 from machine.jobs.remote_llm_model_factory import RemoteLlmModelFactory
 from machine.translation import (
@@ -369,6 +370,81 @@ def test_post_edit_before_alignment(decoy: Decoy) -> None:
     assert stages.index("inference") < stages.index("post_edit") < stages.index("align")
     assert post_edit_usage == [LlmUsageSummary(1, 12, 3, 0.25, 0)]
     factory.assert_called_once_with(model="openai/example", api_key="test", temperature=1.0)
+
+
+def test_post_edit_verse_context_skips_non_verses_and_resets_at_boundaries() -> None:
+    refs = [
+        ("corpus1", "GEN 1:1-2"),
+        ("corpus1", "GEN 1:1/1:s"),
+        ("corpus1", "GEN 1:3"),
+        ("corpus1", "GEN 1:0"),
+        ("corpus1", "GEN 1:5"),
+        ("corpus1", "EXO 1:1"),
+        ("corpus1", "invalid"),
+        ("corpus2", "GEN 1:8"),
+    ]
+    drafts = [
+        (
+            f"source {index}",
+            PretranslationInfo(
+                corpusId=corpus,
+                textId="text",
+                sourceRefs=[ref],
+                targetRefs=[ref],
+                translation=f"draft {index}",
+                sourceTokens=[],
+                translationTokens=[],
+                alignment="",
+                sequenceConfidence=0,
+            ),
+        )
+        for index, (corpus, ref) in enumerate(refs)
+    ]
+
+    segments = [segment for _, _, segment in _with_verse_context(_parse_pretranslations(drafts), 3)]
+    assert len(segments) == len(drafts)
+
+    assert [(verse.offset_from_segment, verse.source) for verse in segments[2].context_verses] == [
+        (-1, "source 0"),
+        (1, "source 4"),
+    ]
+    assert [verse.source for verse in segments[4].context_verses] == ["source 0", "source 2"]
+    assert segments[5].context_verses == ()
+    assert segments[7].context_verses == ()
+
+
+def test_post_edit_prompt_includes_verse_context(decoy: Decoy) -> None:
+    env = _TestEnvironment(decoy, num_pretranslations=67, source_texts=[f"source {i}" for i in range(67)])
+    env.config.update({"post_edit_model": "openai/example", "align_pretranslations": False, "inference_batch_size": 64})
+    with env.translation_file_service.get_source_pretranslations() as rows:
+        original_pretranslations = list(rows)
+
+    def pretranslations() -> Generator[PretranslationInfo, None, None]:
+        for index, row in enumerate(original_pretranslations):
+            item = row.copy()
+            item["sourceRefs"] = [f"GEN 1:{index + 1}"]
+            yield item
+
+    decoy.when(env.translation_file_service.get_source_pretranslations()).then_do(
+        lambda: ContextManagedGenerator(pretranslations())
+    )
+    client = MockLlmCompletionClient([Completion('{"translation":"edited"}') for _ in range(67)])
+    with (
+        patch.dict(os.environ, {"OPENROUTER_API_KEY": "test"}),
+        patch(
+            "machine.translation.llm.openrouter_llm_completion_client.OpenRouterLlmCompletionClient",
+            return_value=client,
+        ),
+    ):
+        env.job.run()
+
+    prompts = {
+        request["messages"][1]["content"].rsplit("\n", 1)[-1]: request["messages"][1]["content"]
+        for request in client.requests
+    }
+    assert '<verse offset="-2">\n    <source lang="es">source 61</source>' in prompts["source 63"]
+    assert '<verse offset="2">\n    <source lang="es">source 65</source>' in prompts["source 63"]
+    assert "Please, I have booked a room.</target>" in prompts["source 63"]
 
 
 def test_unchanged_post_edit_is_written(decoy: Decoy) -> None:
