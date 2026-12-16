@@ -116,9 +116,12 @@ class UsfmTokenizer:
                 prev_token: Optional[UsfmToken] = None
                 if len(tokens) > 0:
                     prev_token = next(
-                        t
-                        for t in reversed(tokens)
-                        if t.type != UsfmTokenType.TEXT or (t.text is not None and t.text.strip() != "")
+                        (
+                            t
+                            for t in reversed(tokens)
+                            if t.type != UsfmTokenType.TEXT or (t.text is not None and t.text.strip() != "")
+                        ),
+                        None,
                     )
                 if (
                     prev_token is not None
@@ -439,10 +442,15 @@ def _find_matching_start_marker(usfm: str, tokens: List[UsfmToken], next_marker_
     if expected_start_marker is None:
         return None
 
-    if expected_start_marker == "" and tokens[-1].type in {
-        UsfmTokenType.MILESTONE,
-        UsfmTokenType.MILESTONE_END,
-    }:
+    if (
+        expected_start_marker == ""
+        and len(tokens) > 0
+        and tokens[-1].type
+        in {
+            UsfmTokenType.MILESTONE,
+            UsfmTokenType.MILESTONE_END,
+        }
+    ):
         return tokens[-1]
 
     nesting_level = 0

@@ -65,7 +65,7 @@ class UsfmToken:
 
     @property
     def nestless_marker(self) -> Optional[str]:
-        return self.marker[1:] if self.marker is not None and self.marker[0] == "+" else self.marker
+        return self.marker[1:] if self.marker is not None and self.marker.startswith("+") else self.marker
 
     def __post_init__(self) -> None:
         self.attributes: Optional[Sequence[UsfmAttribute]] = None
