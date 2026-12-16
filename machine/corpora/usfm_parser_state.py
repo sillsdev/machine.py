@@ -33,6 +33,12 @@ class UsfmParserState:
         self.verse_ref = VerseRef(versification=versification)
         self.verse_offset = 0
         self.line_number = 1
+        # While the parser calls text or opt_break, the range in the tokenized string that the text came from, or -1.
+        # With whitespace preserved the text has the same length as the range and equals it character for character,
+        # except that ~ reads as a no-break space. Without it the range still covers the source of the text, but the
+        # text may be changed. Indices are Python string indices.
+        self.text_offset = -1
+        self.text_end_offset = -1
         self.column_number = 0
         self._tokens = tokens
         self.index = -1
