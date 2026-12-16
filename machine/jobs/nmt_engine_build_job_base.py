@@ -144,7 +144,7 @@ class NmtEngineBuildJobBase(TranslationEngineBuildJob, ABC):
                 target_language_name=self._config.trg_lang_name,
             )
             completed = 0
-            batch_size = self._config["inference_batch_size"]
+            batch_size = self._config["post_edit_batch_size"]
             for draft_batch in batch(
                 _with_verse_context(
                     _parse_pretranslations(json.loads(line) for line in drafts_file), batch_size, check_canceled
@@ -362,7 +362,7 @@ def _with_verse_context(
     source = iter(pretranslations)
     pending: list[Tuple[str, PretranslationInfo, Optional[ScriptureRef]]] = []
     previous_key: Optional[Tuple[str, int]] = None
-    previous_verses: list[Tuple[str, str]] = []
+    previous_verses: list[str] = []
     exhausted = False
 
     while not exhausted or pending:
@@ -409,7 +409,7 @@ def _with_verse_context(
                 following_verses = []
             if index < len(current) and scripture_ref is not None:
                 contexts[index].extend(
-                    ContextVerse(offset, context_rows[verse_index][0], context_rows[verse_index][1]["translation"])
+                    ContextVerse(offset, context_rows[verse_index][0])
                     for offset, verse_index in enumerate(following_verses, start=1)
                 )
             if scripture_ref is not None and not scripture_ref.path and scripture_ref.verse_num > 0:
@@ -423,14 +423,12 @@ def _with_verse_context(
                 previous_verses = []
             if scripture_ref is not None:
                 contexts[index][0:0] = [
-                    ContextVerse(offset, previous_source, previous_target)
-                    for offset, (previous_source, previous_target) in enumerate(
-                        previous_verses, start=-len(previous_verses)
-                    )
+                    ContextVerse(offset, previous_source)
+                    for offset, previous_source in enumerate(previous_verses, start=-len(previous_verses))
                 ]
             yield source_segment, info, PostEditSegment(source_segment, info["translation"], tuple(contexts[index]))
             if scripture_ref is not None and not scripture_ref.path and scripture_ref.verse_num > 0:
-                previous_verses.append((source_segment, info["translation"]))
+                previous_verses.append(source_segment)
                 del previous_verses[:-2]
             previous_key = key
             if check_canceled is not None:
