@@ -41,6 +41,9 @@ class UsfmTokenizer:
             if next_marker_index == -1:
                 next_marker_index = len(usfm)
 
+            token_start = index
+            token_count_before = len(tokens)
+
             newlines_before = usfm.count("\n", previous_index, index)
             if newlines_before > 0:
                 line_num += newlines_before
@@ -57,14 +60,22 @@ class UsfmTokenizer:
                 if not preserve_whitespace:
                     text = _regularize_spaces(text)
 
+                text_before_attributes = text
                 attribute_token, text = self._handle_attributes(
                     usfm, preserve_whitespace, tokens, next_marker_index, text, line_num, col_num
                 )
+                # _handle_attributes changes the text only when it takes the attributes that follow a '|'
+                text_end = next_marker_index if text == text_before_attributes else usfm.index("|", index)
 
                 if len(text) > 0:
-                    tokens.append(UsfmToken(UsfmTokenType.TEXT, None, text, None, None, line_num, col_num))
+                    text_token = UsfmToken(UsfmTokenType.TEXT, None, text, None, None, line_num, col_num)
+                    text_token.offset = index
+                    text_token.end_offset = text_end
+                    tokens.append(text_token)
 
                 if attribute_token is not None:
+                    attribute_token.offset = text_end
+                    attribute_token.end_offset = next_marker_index
                     tokens.append(attribute_token)
 
                 index = next_marker_index
@@ -117,6 +128,8 @@ class UsfmTokenizer:
                     # if the last item is an empty text token, remove it so we don't get extra space.
                     if tokens[-1].type == UsfmTokenType.TEXT:
                         tokens.pop()
+                    # The milestone covers its attributes and the closing \*
+                    prev_token.end_offset = index
                     continue
 
             # Multiple whitespace after non-end marker is ok
@@ -189,6 +202,11 @@ class UsfmTokenizer:
                 else:
                     tokens.append(UsfmToken(UsfmTokenType.MILESTONE_END, marker, None, None, None, line_num, col_num))
 
+            # Everything this marker added covers the marker and what it read with it
+            for added in tokens[token_count_before:]:
+                added.offset = token_start
+                added.end_offset = index
+
         # Forces a space to be present in tokenization if immediately before a token requiring a preceding CR/LF. This
         # is to ensure that when written to disk and re-read, that tokenization will match. For example,
         # "\p test\p here" requires a space after "test". Also, "\p \em test\em*\p here" requires a space token inserted
@@ -224,7 +242,11 @@ class UsfmTokenizer:
                             col_num = len(usfm) + 1
                         else:
                             col_num = len(usfm) + 1 - usfm.rfind("\n", 0, index)
-                        tokens.insert(i, UsfmToken(UsfmTokenType.TEXT, None, " ", None, None, line_num, col_num))
+                        space_token = UsfmToken(UsfmTokenType.TEXT, None, " ", None, None, line_num, col_num)
+                        # No source of its own: an empty range where the next token starts
+                        space_token.offset = cur_token.offset
+                        space_token.end_offset = cur_token.offset
+                        tokens.insert(i, space_token)
                         i += 1
 
         return tokens
