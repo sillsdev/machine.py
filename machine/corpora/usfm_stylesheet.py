@@ -152,7 +152,7 @@ def _split_stylesheet(stream: TextIO) -> List[Tuple[str, str]]:
             # ignore lines that do not start with a backslash
             continue
 
-        parts = line.split(maxsplit=2)
+        parts = line.split(maxsplit=1)
         entries.append((parts[0][1:].lower(), parts[1].strip() if len(parts) > 1 else ""))
     return entries
 
