@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 from machine.corpora.parallel_text_corpus import ParallelTextCorpus
 from machine.corpora.parallel_text_row import ParallelTextRow
@@ -88,6 +89,54 @@ def test_model_factory_passes_custom_prompt_to_engine() -> None:
     factory.create_engine().translate("hello")
 
     assert client.messages == [{"role": "user", "content": "custom English (eng): hello"}]
+
+
+def test_drafting_splits_nonconsecutive_verses() -> None:
+    class Config(SimpleNamespace):
+        def __getitem__(self, key):
+            return getattr(self, key)
+
+    config = Config(inference_batch_size=25, remote_llm=SimpleNamespace(num_examples=0, batch_size=25, num_workers=1))
+    client = _AlwaysRefusingClient()
+    job = RemoteLlmEngineBuildJob(
+        config,
+        RemoteLlmModelFactory(config, client, ExampleRetrievalMethod.TFIDF),
+        None,  # type: ignore[arg-type]
+        ThotWordAlignmentModelFactory(config),
+        completion_client=client,
+    )
+    refs = [
+        "GEN 1:1-2",
+        "GEN 1:2/1:s",
+        "GEN 1:3",
+        "GEN 1:31",
+        "GEN 2:1",
+        "EXO 1:1",
+        "EXO 1:2",
+    ]
+    pretranslations = [
+        PretranslationInfo(
+            corpusId="corpus",
+            textId="text",
+            sourceRefs=[ref],
+            targetRefs=[ref],
+            translation=ref,
+            sourceTokens=[],
+            translationTokens=[],
+            alignment="",
+            sequenceConfidence=0,
+        )
+        for ref in refs
+    ]
+    engine = MagicMock(spec=RemoteLlmEngine)
+    engine.translate_batch.side_effect = lambda segments: [
+        SimpleNamespace(translation=segment, sequence_confidence=0, error=None) for segment in segments
+    ]
+
+    results = list(job._translate(engine, pretranslations, len(pretranslations), lambda _: None, None))
+
+    assert [source for source, _ in results] == refs
+    assert [call.args[0] for call in engine.translate_batch.call_args_list] == [refs[:3], refs[3:5], refs[5:]]
 
 
 def test_build_job_tracks_verse_refs_when_translation_retries_are_exhausted() -> None:
