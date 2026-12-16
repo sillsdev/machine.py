@@ -375,14 +375,14 @@ def test_post_edit_before_alignment(decoy: Decoy) -> None:
 
 def test_post_edit_verse_context_skips_non_verses_and_resets_at_boundaries() -> None:
     refs = [
-        ("corpus1", "GEN 1:1-2"),
+        ("corpus1", "GEN 1:1"),
         ("corpus1", "GEN 1:1/1:s"),
+        ("corpus1", "GEN 1:2"),
         ("corpus1", "GEN 1:3"),
-        ("corpus1", "GEN 1:0"),
-        ("corpus1", "GEN 1:5"),
-        ("corpus1", "EXO 1:1"),
-        ("corpus1", "invalid"),
-        ("corpus2", "GEN 1:8"),
+        ("corpus1", "GEN 1:31"),
+        ("corpus1", "GEN 2:1"),
+        ("corpus2", "GEN 1:31"),
+        ("corpus2", "EXO 1:32"),
     ]
     drafts = [
         (
@@ -407,10 +407,15 @@ def test_post_edit_verse_context_skips_non_verses_and_resets_at_boundaries() -> 
 
     assert [(verse.offset_from_segment, verse.source) for verse in segments[2].context_verses] == [
         (-1, "source 0"),
-        (1, "source 4"),
+        (1, "source 3"),
     ]
-    assert [verse.source for verse in segments[4].context_verses] == ["source 0", "source 2"]
-    assert segments[5].context_verses == ()
+    assert [(verse.offset_from_segment, verse.source) for verse in segments[4].context_verses] == [
+        (1, "source 5"),
+    ]
+    assert [(verse.offset_from_segment, verse.source) for verse in segments[5].context_verses] == [
+        (-1, "source 4"),
+    ]
+    assert segments[6].context_verses == ()
     assert segments[7].context_verses == ()
 
 

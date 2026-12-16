@@ -351,6 +351,50 @@ def _parse_pretranslations(
         yield source_segment, pretranslation_info, scripture_ref
 
 
+def _are_consecutive_verses(previous: ScriptureRef, current: ScriptureRef) -> bool:
+    if previous.book_num != current.book_num or previous.path or current.path:
+        return False
+    previous_verses = list(previous.verse_ref.all_verses())
+    current_verses = list(current.verse_ref.all_verses())
+    if not previous_verses or not current_verses:
+        return False
+    previous_verse = previous_verses[-1]
+    current_verse = current_verses[0]
+    if any(
+        after.verse_num != before.verse_num + 1
+        for verses in (previous_verses, current_verses)
+        for before, after in zip(verses, verses[1:])
+    ):
+        return False
+    if previous_verse.verse_num <= 0 or current_verse.verse_num <= 0:
+        return False
+    if previous_verse.segment() or current_verse.segment():
+        return False
+    if previous_verse.chapter_num == current_verse.chapter_num:
+        return current_verse.verse_num == previous_verse.verse_num + 1
+    return (
+        current_verse.chapter_num == previous_verse.chapter_num + 1
+        and previous_verse.verse_num
+        == previous_verse.versification.get_last_verse(previous_verse.book_num, previous_verse.chapter_num)
+        and current_verse.verse_num == 1
+    )
+
+
+def _are_consecutive_pretranslations(previous: PretranslationInfo, current: PretranslationInfo) -> bool:
+    try:
+        previous_refs = [ScriptureRef.parse(ref) for ref in previous["sourceRefs"]]
+        current_refs = [ScriptureRef.parse(ref) for ref in current["sourceRefs"]]
+    except (ValueError, IndexError):
+        return False
+    if not previous_refs or not current_refs:
+        return False
+    return all(
+        _are_consecutive_verses(before, after)
+        for refs in (previous_refs, current_refs)
+        for before, after in zip(refs, refs[1:])
+    ) and _are_consecutive_verses(previous_refs[-1], current_refs[0])
+
+
 def _with_verse_context(
     pretranslations: Iterable[Tuple[str, PretranslationInfo, Optional[ScriptureRef]]],
     batch_size: int,
@@ -362,7 +406,7 @@ def _with_verse_context(
     source = iter(pretranslations)
     pending: list[Tuple[str, PretranslationInfo, Optional[ScriptureRef]]] = []
     previous_key: Optional[Tuple[str, int]] = None
-    previous_verses: list[str] = []
+    previous_verses: list[Tuple[str, PretranslationInfo]] = []
     exhausted = False
 
     while not exhausted or pending:
@@ -408,10 +452,15 @@ def _with_verse_context(
             if key != next_key:
                 following_verses = []
             if index < len(current) and scripture_ref is not None:
-                contexts[index].extend(
-                    ContextVerse(offset, context_rows[verse_index][0])
-                    for offset, verse_index in enumerate(following_verses, start=1)
-                )
+                previous_info = info if not scripture_ref.path and scripture_ref.verse_num > 0 else None
+                for offset, verse_index in enumerate(following_verses, start=1):
+                    following_info = context_rows[verse_index][1]
+                    if previous_info is not None and not _are_consecutive_pretranslations(
+                        previous_info, following_info
+                    ):
+                        break
+                    contexts[index].append(ContextVerse(offset, context_rows[verse_index][0]))
+                    previous_info = following_info
             if scripture_ref is not None and not scripture_ref.path and scripture_ref.verse_num > 0:
                 following_verses.insert(0, index)
                 del following_verses[2:]
@@ -422,13 +471,19 @@ def _with_verse_context(
             if key != previous_key:
                 previous_verses = []
             if scripture_ref is not None:
-                contexts[index][0:0] = [
-                    ContextVerse(offset, previous_source)
-                    for offset, previous_source in enumerate(previous_verses, start=-len(previous_verses))
-                ]
+                following_info = info if not scripture_ref.path and scripture_ref.verse_num > 0 else None
+                preceding_context = []
+                for previous_source, previous_info in reversed(previous_verses):
+                    if following_info is not None and not _are_consecutive_pretranslations(
+                        previous_info, following_info
+                    ):
+                        break
+                    preceding_context.append(ContextVerse(-len(preceding_context) - 1, previous_source))
+                    following_info = previous_info
+                contexts[index][0:0] = reversed(preceding_context)
             yield source_segment, info, PostEditSegment(source_segment, info["translation"], tuple(contexts[index]))
             if scripture_ref is not None and not scripture_ref.path and scripture_ref.verse_num > 0:
-                previous_verses.append(source_segment)
+                previous_verses.append((source_segment, info))
                 del previous_verses[:-2]
             previous_key = key
             if check_canceled is not None:
