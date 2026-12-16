@@ -49,8 +49,10 @@ class UsfmTokenizer:
                 line_num += newlines_before
                 last_newline_index = usfm.rfind("\n", previous_index, index)
 
-            # Same as index - usfm.rfind("\n", 0, index), without rescanning to the start on every token
-            col_num = index - last_newline_index
+            # The column counts from the last "\n" at or before index, so a token that starts at a "\n" is in column 0
+            # (as in the C# and TypeScript readers). Same as index - usfm.rfind("\n", 0, index + 1), without rescanning
+            # to the start on every token
+            col_num = 0 if usfm[index] == "\n" else index - last_newline_index
             previous_index = index
 
             # If text, create text token until end or next \

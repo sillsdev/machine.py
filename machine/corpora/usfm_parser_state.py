@@ -35,8 +35,10 @@ class UsfmParserState:
         self.line_number = 1
         # While the parser calls text or opt_break, the range in the tokenized string that the text came from, or -1.
         # With whitespace preserved the text has the same length as the range and equals it character for character,
-        # except that ~ reads as a no-break space. Without it the range still covers the source of the text, but the
-        # text may be changed. Indices are Python string indices.
+        # except that ~ reads as a no-break space and except for the legacy figure
+        # \fig caption|src|size|loc|copy|text|ref\fig*, whose parts are re-ordered into attributes; check that the slice
+        # equals the text if you need the exact source. Without whitespace preserved the range still covers the source
+        # of the text, but the text may be changed. Indices are Python string indices (code points, not UTF-16 units).
         self.text_offset = -1
         self.text_end_offset = -1
         self.column_number = 0
