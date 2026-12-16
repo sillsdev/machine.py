@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import List, Optional, Sequence
 
@@ -46,6 +46,13 @@ class UsfmToken:
     data: Optional[str] = None
     line_number: int = -1
     column_number: int = -1
+    # The index in the tokenized string where the source of this token starts, or -1 if unknown. A marker token covers
+    # the marker and the data and white space the tokenizer reads with it; a milestone covers its attributes and
+    # closing \*. A token the tokenizer adds that has no source of its own has offset equal to end_offset. Indices
+    # are Python string indices, so tokenized_string[offset:end_offset] is the source. Not part of equality.
+    offset: int = field(default=-1, compare=False)
+    # The index just after the source of this token, or -1 if unknown.
+    end_offset: int = field(default=-1, compare=False)
 
     @property
     def nestless_marker(self) -> Optional[str]:

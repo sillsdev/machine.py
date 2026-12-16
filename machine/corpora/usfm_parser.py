@@ -411,8 +411,16 @@ class UsfmParser:
                 if not self.allow_invisible_chars:
                     text = text.replace("~", "\u00A0")
 
+                # The text is a slice of the source when it is as long as the source range. Then each part below has
+                # its own range; otherwise every part gets the whole token range.
+                verbatim = token.offset >= 0 and token.end_offset - token.offset == len(token.text)
+                part_start = 0
+
                 # Replace // with <optbreak/>
                 for part in _OPT_BREAK_SPLITTER.split(text):
+                    self.state.text_offset = token.offset + part_start if verbatim else token.offset
+                    self.state.text_end_offset = self.state.text_offset + len(part) if verbatim else token.end_offset
+                    part_start += len(part)
                     if part == "//":
                         self.handler.opt_break(self.state)
                     else:
