@@ -13,6 +13,11 @@ CASES = json.loads((TEST_DATA_PATH / "usfm" / "positions-cases.json").read_text(
 STYLESHEET = UsfmStylesheet("usfm.sty")
 
 
+def _is_unclosed_milestone(token: UsfmToken, source: str) -> bool:
+    # A milestone with no closing \\* is read as text that starts with its marker; a space is added after the marker
+    return source.startswith("\\") and token.text is not None and token.text.startswith("\\")
+
+
 def _is_legacy_figure(tokens: List[UsfmToken], token: UsfmToken) -> bool:
     assert token.text is not None
     return "|" not in token.text and any(t.marker == "fig" and t.offset <= token.offset for t in tokens)
@@ -33,7 +38,7 @@ def test_tokens_point_at_their_source(case: dict) -> None:
                 if (
                     preserve
                     and len(source) > 0
-                    and not source.startswith("\\")
+                    and not _is_unclosed_milestone(token, source)
                     and not _is_legacy_figure(tokens, token)
                 ):
                     assert token.text == source
@@ -73,7 +78,7 @@ class _RecordingHandler(UsfmParserHandler):
         self.pieces.append((text, state.text_offset, state.text_end_offset))
         source = self.usfm[state.text_offset : state.text_end_offset] if state.text_offset >= 0 else None
         legacy_figure = state.char_tag is not None and state.char_tag.marker == "fig"
-        if source is None or (source.replace("~", " ") != text and not legacy_figure):
+        if source is None or (source.replace("~", "\u00a0") != text and not legacy_figure):
             self.problems.append(f"text {text!r} at {state.text_offset}-{state.text_end_offset} is {source!r}")
 
     def opt_break(self, state: UsfmParserState) -> None:
@@ -93,7 +98,7 @@ def test_parser_text_with_no_break_space_and_optional_breaks() -> None:
     usfm = "\\p a~b//c"
     handler = _RecordingHandler(usfm)
     UsfmParser(usfm, handler, STYLESHEET, tokens_preserve_whitespace=True).process_tokens()
-    assert handler.pieces == [(" a b", 2, 6), ("//", 6, 8), ("c", 8, 9)]
+    assert handler.pieces == [(" a\u00a0b", 2, 6), ("//", 6, 8), ("c", 8, 9)]
 
 
 def test_text_without_preserved_whitespace_keeps_its_source_range() -> None:
@@ -142,3 +147,20 @@ def test_parser_cut_at_a_marker_gives_the_same_text_and_positions(case: dict) ->
         # The caller adds the offset of the cut to what the parser reports for the part it was given
         joined = before.pieces + [(t, a + cut, b + cut) for t, a, b in after.pieces]
         assert joined == whole.pieces, f"cut at {cut}"
+
+
+def test_unclosed_milestone_text_is_one_character_longer_than_its_range() -> None:
+    usfm = "\\p a\\ts-e\r\nb"
+    tokens = list(UsfmTokenizer(STYLESHEET).tokenize(usfm, True))
+    text = next(
+        t for t in tokens if t.type is UsfmTokenType.TEXT and t.text is not None and t.text.startswith("\\ts-e")
+    )
+    assert usfm[text.offset : text.end_offset] != text.text
+    assert text.end_offset == len(usfm)
+
+
+def test_text_before_the_attributes_of_a_milestone_leaves_the_attributes_in_no_token() -> None:
+    usfm = "\\ts-s a|b\\*"
+    tokens = list(UsfmTokenizer(STYLESHEET).tokenize(usfm, True))
+    bar = usfm.index("|")
+    assert not any(t.offset <= bar < t.end_offset for t in tokens)
