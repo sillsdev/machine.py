@@ -35,14 +35,19 @@ class UsfmTokenizer:
         index = 0
         line_num = 1
         previous_index = 0
+        last_newline_index = -1  # Index of the last "\n" before previous_index, or -1
         while index < len(usfm):
             next_marker_index = usfm.find("\\", index + 1) if index < len(usfm) - 1 else -1
             if next_marker_index == -1:
                 next_marker_index = len(usfm)
 
-            line_num += usfm[previous_index:index].count("\n")
+            newlines_before = usfm.count("\n", previous_index, index)
+            if newlines_before > 0:
+                line_num += newlines_before
+                last_newline_index = usfm.rfind("\n", previous_index, index)
 
-            col_num = index - usfm.rfind("\n", 0, index)
+            # Same as index - usfm.rfind("\n", 0, index), without rescanning to the start on every token
+            col_num = index - last_newline_index
             previous_index = index
 
             # If text, create text token until end or next \
