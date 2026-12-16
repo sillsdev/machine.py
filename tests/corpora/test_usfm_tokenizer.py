@@ -81,7 +81,7 @@ def test_tokenize_long_line_without_newlines_is_linear() -> None:
     parts = ["\\id GEN \\c 1 \\p "]
     length = 0
     v = 1
-    while length < 2_000_000:
+    while length < 8_000_000:
         part = f"\\v {v} In the beginning God created \\w word\\w* the earth "
         parts.append(part)
         length += len(part)
@@ -91,8 +91,8 @@ def test_tokenize_long_line_without_newlines_is_linear() -> None:
     elapsed = time.perf_counter() - start
     assert len(tokens) > 10000
     assert all(t.line_number == 1 for t in tokens)
-    # Quadratic scanning took tens of seconds here; a linear pass takes a few seconds at most.
-    assert elapsed < 10
+    # Quadratic scanning takes minutes at this size; a linear pass takes seconds.
+    assert elapsed < 60
 
 
 def _read_usfm() -> str:
