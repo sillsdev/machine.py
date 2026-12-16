@@ -27,18 +27,23 @@ class UsfmParserElement:
 
 
 class UsfmParserState:
+    """The state of a UsfmParser.
+
+    While the parser calls text or opt_break, text_offset and text_end_offset give the range in the tokenized string
+    that the text came from (Python string indices, code points), or -1. With whitespace preserved the text equals that
+    slice, except that ~ reads as a no-break space and except for the legacy figure
+    \\fig caption|src|size|loc|copy|text|ref\\fig*, whose parts are re-ordered into attributes; check that the slice
+    equals the text if you need the exact source. Without whitespace preserved the range still covers the source of the
+    text, but the text may be changed.
+    """
+
     def __init__(self, stylesheet: UsfmStylesheet, versification: Versification, tokens: Sequence[UsfmToken]) -> None:
         self._stylesheet = stylesheet
         self._stack: List[UsfmParserElement] = []
         self.verse_ref = VerseRef(versification=versification)
         self.verse_offset = 0
         self.line_number = 1
-        # While the parser calls text or opt_break, the range in the tokenized string that the text came from, or -1.
-        # With whitespace preserved the text has the same length as the range and equals it character for character,
-        # except that ~ reads as a no-break space and except for the legacy figure
-        # \fig caption|src|size|loc|copy|text|ref\fig*, whose parts are re-ordered into attributes; check that the slice
-        # equals the text if you need the exact source. Without whitespace preserved the range still covers the source
-        # of the text, but the text may be changed. Indices are Python string indices (code points, not UTF-16 units).
+        # Source range of the text being handed to text or opt_break, or -1; see the class docstring.
         self.text_offset = -1
         self.text_end_offset = -1
         self.column_number = 0
