@@ -43,6 +43,7 @@ from machine.translation.llm import (
     LlmUsageSummary,
     RefusalError,
 )
+from machine.translation.llm.llm_post_editor import LlmPostEditor
 from machine.utils import CanceledError, ContextManagedGenerator
 
 
@@ -415,7 +416,14 @@ def test_post_edit_verse_context_skips_non_verses_and_resets_at_boundaries() -> 
 
 def test_post_edit_prompt_includes_verse_context(decoy: Decoy) -> None:
     env = _TestEnvironment(decoy, num_pretranslations=67, source_texts=[f"source {i}" for i in range(67)])
-    env.config.update({"post_edit_model": "openai/example", "align_pretranslations": False, "inference_batch_size": 64})
+    env.config.update(
+        {
+            "post_edit_model": "openai/example",
+            "align_pretranslations": False,
+            "inference_batch_size": 64,
+            "post_edit_batch_size": 16,
+        }
+    )
     with env.translation_file_service.get_source_pretranslations() as rows:
         original_pretranslations = list(rows)
 
@@ -429,8 +437,16 @@ def test_post_edit_prompt_includes_verse_context(decoy: Decoy) -> None:
         lambda: ContextManagedGenerator(pretranslations())
     )
     client = MockLlmCompletionClient([Completion('{"translation":"edited"}') for _ in range(67)])
+    post_edit_batch_sizes = []
+    original_post_edit_batch = LlmPostEditor.post_edit_batch
+
+    def record_post_edit_batch(self, segments, **kwargs):
+        post_edit_batch_sizes.append(len(segments))
+        return original_post_edit_batch(self, segments, **kwargs)
+
     with (
         patch.dict(os.environ, {"OPENROUTER_API_KEY": "test"}),
+        patch.object(LlmPostEditor, "post_edit_batch", record_post_edit_batch),
         patch(
             "machine.translation.llm.openrouter_llm_completion_client.OpenRouterLlmCompletionClient",
             return_value=client,
@@ -442,9 +458,19 @@ def test_post_edit_prompt_includes_verse_context(decoy: Decoy) -> None:
         request["messages"][1]["content"].rsplit("\n", 1)[-1]: request["messages"][1]["content"]
         for request in client.requests
     }
-    assert '<verse offset="-2">\n    <source lang="es">source 61</source>' in prompts["source 63"]
-    assert '<verse offset="2">\n    <source lang="es">source 65</source>' in prompts["source 63"]
-    assert "Please, I have booked a room.</target>" in prompts["source 63"]
+    prompt = prompts["source 63"]
+    assert (
+        '<verse offset="-2">\n    <source lang="es">source 61</source>\n'
+        '    <target lang="en" status="not_available"/>\n  </verse>'
+    ) in prompt
+    assert (
+        '<verse offset="2">\n    <source lang="es">source 65</source>\n'
+        '    <target lang="en" status="not_available"/>\n  </verse>'
+    ) in prompt
+    passage_context = prompt.split("<passage_context>")[1].split("</passage_context>")[0]
+    assert passage_context.count('<target lang="en" status="not_available"/>') == 4
+    assert "Please, I have booked a room." not in passage_context
+    assert post_edit_batch_sizes == [16, 16, 16, 16, 3]
 
 
 def test_unchanged_post_edit_is_written(decoy: Decoy) -> None:
@@ -793,6 +819,7 @@ class _TestEnvironment:
                 "trg_lang_name": None,
                 "save_model": "save-model",
                 "inference_batch_size": batch_size,
+                "post_edit_batch_size": 64,
                 "align_pretranslations": True,
                 "build_id": "my_build",
                 "thot_align": {
