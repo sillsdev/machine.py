@@ -9,7 +9,12 @@ from ..translation.llm.llm_completion_client import LlmCompletionClient, LlmUsag
 from ..translation.llm.remote_llm_engine import RemoteLlmEngine
 from ..utils.phased_progress_reporter import Phase, PhasedProgressReporter
 from ..utils.progress_status import ProgressStatus
-from .nmt_engine_build_job_base import NmtEngineBuildJobBase, join_surrogate_pairs_if_needed
+from .nmt_engine_build_job_base import (
+    NmtEngineBuildJobBase,
+    _are_consecutive_pretranslations,
+    _parse_pretranslations,
+    join_surrogate_pairs_if_needed,
+)
 from .nmt_model_factory import NmtModelFactory
 from .translation_file_service import PretranslationInfo, TranslationFileService
 from .word_alignment_model_factory import WordAlignmentModelFactory
@@ -117,17 +122,39 @@ class RemoteLlmEngineBuildJob(NmtEngineBuildJobBase):
         for pt_batch in batch(src_pretranslations, batch_size):
             if check_canceled is not None:
                 check_canceled()
-            source_segments = [join_surrogate_pairs_if_needed(pt_info["translation"]) for pt_info in pt_batch]
-            results = engine.translate_batch(source_segments)
-            for pt_info, result in zip(pt_batch, results, strict=True):
-                pt_info["translation"] = result.translation
-                pt_info["sequenceConfidence"] = result.sequence_confidence
-                if result.error is not None:
-                    self.untranslated_verses.append(UntranslatedVerse(pt_info["textId"], tuple(pt_info["sourceRefs"])))
+            parsed = _parse_pretranslations((pt_info["translation"], pt_info) for pt_info in pt_batch)
+            groups: List[List[Tuple[str, PretranslationInfo]]] = []
+            previous_info: Optional[PretranslationInfo] = None
+            for source_segment, pt_info, scripture_ref in parsed:
+                is_verse = scripture_ref is not None and not scripture_ref.path and scripture_ref.verse_num > 0
+                if not groups or (
+                    is_verse
+                    and previous_info is not None
+                    and (
+                        previous_info["corpusId"] != pt_info["corpusId"]
+                        or not _are_consecutive_pretranslations(previous_info, pt_info)
+                    )
+                ):
+                    groups.append([])
+                groups[-1].append((join_surrogate_pairs_if_needed(source_segment), pt_info))
+                if is_verse:
+                    previous_info = pt_info
 
-            current_step += len(pt_batch)
-            phase_progress(ProgressStatus.from_step(current_step, inference_step_count))
-            yield from zip(source_segments, pt_batch, strict=True)
+            for group in groups:
+                if check_canceled is not None:
+                    check_canceled()
+                source_segments = [source_segment for source_segment, _ in group]
+                results = engine.translate_batch(source_segments)
+                for (source_segment, pt_info), result in zip(group, results, strict=True):
+                    pt_info["translation"] = result.translation
+                    pt_info["sequenceConfidence"] = result.sequence_confidence
+                    if result.error is not None:
+                        self.untranslated_verses.append(
+                            UntranslatedVerse(pt_info["textId"], tuple(pt_info["sourceRefs"]))
+                        )
+                    current_step += 1
+                    phase_progress(ProgressStatus.from_step(current_step, inference_step_count))
+                    yield source_segment, pt_info
 
     def _save_model(self) -> None:
         return
