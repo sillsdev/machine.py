@@ -54,20 +54,20 @@ def test_tokenize_ending_paragraph_marker() -> None:
     assert len(tokens) == 13
 
 
-# A token that starts at a line break gets the column of that line break here; machine and machine.js report 0.
+# A token that starts at a line break is in column 0, as in the C# and TypeScript readers.
 EXPECTED_POSITIONS = [
     (1, 1),
-    (1, 8),
+    (1, 0),
     (2, 1),
-    (2, 5),
+    (2, 0),
     (3, 1),
-    (3, 3),
+    (3, 0),
     (4, 1),
     (4, 5),
     (5, 7),
     (5, 9),
     (5, 11),
-    (5, 14),
+    (5, 0),
     (7, 1),
     (7, 5),
 ]
