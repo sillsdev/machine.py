@@ -304,9 +304,9 @@ class UsfmParser:
                     category_value_token = self.state.tokens[self.state.index + 2]
                     category_end_token = self.state.tokens[self.state.index + 3]
                     if (
-                        category_token.marker == "esbc"
+                        category_token.marker == "cat"
                         and category_value_token.text is not None
-                        and category_end_token.marker == "esbc*"
+                        and category_end_token.marker == "cat*"
                     ):
                         category = category_value_token.text.strip()
                         self.state.special_token_count += 3
