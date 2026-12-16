@@ -395,6 +395,7 @@ class UsfmParser:
         elif token_type == UsfmTokenType.TEXT:
             text = token.text
             assert text is not None
+            source_length = len(text)
             if (
                 (
                     self.state.index == len(self.state.tokens) - 1
@@ -413,7 +414,7 @@ class UsfmParser:
 
                 # The text is a slice of the source when it is as long as the source range. Then each part below has
                 # its own range; otherwise every part gets the whole token range.
-                verbatim = token.offset >= 0 and token.end_offset - token.offset == len(token.text)
+                verbatim = token.offset >= 0 and token.end_offset - token.offset == source_length
                 part_start = 0
 
                 # Replace // with <optbreak/>

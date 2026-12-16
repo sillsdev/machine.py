@@ -44,9 +44,11 @@ class UsfmToken:
     offset and end_offset are indices into the tokenized string (code points, not UTF-16 units), so
     tokenized_string[offset:end_offset] is the source. A marker token covers the marker and the data and white space
     read with it; a milestone covers its attributes and closing \\*. They are not part of equality. With whitespace
-    preserved the text of a token equals that slice, except that ~ reads as a no-break space and except for the legacy
-    figure \\fig caption|src|size|loc|copy|text|ref\\fig*, whose parts are re-ordered into attributes; check that the
-    slice equals the text if you need the exact source.
+    preserved the tokens tile the source and the text of a token equals that slice, except that ~ reads as a no-break
+    space, and except for three cases: the legacy figure \\fig caption|src|size|loc|copy|text|ref\\fig*, whose parts
+    are re-ordered into attributes; a milestone never closed with \\*, which is read as text with a space added after
+    its marker; and the text between a milestone's marker and its |, which leaves the | and what follows it in no
+    token. Check that the slice equals the text if you need the exact source.
     """
 
     type: UsfmTokenType
