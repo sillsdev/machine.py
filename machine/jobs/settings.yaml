@@ -8,7 +8,7 @@ default:
   src_lang_name: null
   trg_lang_name: null
   remote_llm:
-    model: openai/gpt-6.1-terra
+    model: openai/gpt-6.1-sol
     max_tokens:
     temperature: 0.2
     num_examples: 300
@@ -50,12 +50,17 @@ default:
     tokenizer: latin
 development:
   shared_file_folder: dev
+  remote_llm:
+    model: openai/gpt-6-luna
   huggingface:
     parent_model_name: facebook/nllb-200-distilled-600M
     generate_params:
       num_beams: 1
 staging:
   shared_file_folder: ext-qa
+  remote_llm:
+    model: openai/gpt-6-luna
+    num_examples: 100
   huggingface:
     parent_model_name: hf-internal-testing/tiny-random-nllb
     train_params:
