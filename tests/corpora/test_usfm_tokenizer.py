@@ -78,21 +78,38 @@ def test_tokenize_line_and_column_after_newlines() -> None:
 
 
 def test_tokenize_long_line_without_newlines_is_linear() -> None:
+    tokenizer = UsfmTokenizer()
+    tokenizer.tokenize(_build_single_line_usfm(50_000), preserve_whitespace=True)
+
+    small = _build_single_line_usfm(500_000)
+    large = _build_single_line_usfm(2_000_000)
+
+    start = time.perf_counter()
+    tokenizer.tokenize(small, preserve_whitespace=True)
+    t_small = time.perf_counter() - start
+
+    start = time.perf_counter()
+    tokens = tokenizer.tokenize(large, preserve_whitespace=True)
+    t_large = time.perf_counter() - start
+
+    assert len(tokens) > 10000
+    assert all(t.line_number == 1 for t in tokens)
+    # 4x input scales ~4x when linear vs ~16x when quadratic.
+    assert t_large < 8 * max(
+        t_small, 0.01
+    ), f"4x input took {t_large:.3f}s vs {t_small:.3f}s ({t_large / max(t_small, 0.01):.2f}x)"
+
+
+def _build_single_line_usfm(min_length: int) -> str:
     parts = ["\\id GEN \\c 1 \\p "]
     length = 0
     v = 1
-    while length < 8_000_000:
+    while length < min_length:
         part = f"\\v {v} In the beginning God created \\w word\\w* the earth "
         parts.append(part)
         length += len(part)
         v += 1
-    start = time.perf_counter()
-    tokens = UsfmTokenizer().tokenize("".join(parts))
-    elapsed = time.perf_counter() - start
-    assert len(tokens) > 10000
-    assert all(t.line_number == 1 for t in tokens)
-    # Quadratic scanning takes minutes at this size; a linear pass takes seconds.
-    assert elapsed < 60
+    return "".join(parts)
 
 
 def _read_usfm() -> str:
