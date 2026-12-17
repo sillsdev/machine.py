@@ -164,3 +164,14 @@ def test_text_before_the_attributes_of_a_milestone_leaves_the_attributes_in_no_t
     tokens = list(UsfmTokenizer(STYLESHEET).tokenize(usfm, True))
     bar = usfm.index("|")
     assert not any(t.offset <= bar < t.end_offset for t in tokens)
+
+
+def test_unclosed_milestone_with_an_optional_break_gives_every_piece_the_whole_range() -> None:
+    usfm = "\\p a\\ts-e\nb//c"
+    handler = _RecordingHandler(usfm)
+    UsfmParser(usfm, handler, STYLESHEET, None, True).process_tokens()
+    # The first piece is the text before the milestone
+    pieces = handler.pieces[1:]
+    assert len(pieces) > 1
+    assert len({(start, end) for _, start, end in pieces}) == 1
+    assert any(text == "//" for text, _, _ in pieces)
