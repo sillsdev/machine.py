@@ -1,3 +1,6 @@
+import shutil
+from pathlib import Path
+
 from testutils.corpora_test_helpers import USFM_TEST_PROJECT_PATH
 from testutils.memory_paratext_project_settings_parser import MemoryParatextProjectSettingsParser
 
@@ -31,6 +34,19 @@ def test_parse_custom_stylesheet() -> None:
     test_tag = settings.stylesheet.get_tag("test")
     assert test_tag.style_type is UsfmStyleType.CHARACTER
     assert test_tag.text_type is UsfmTextType.OTHER
+
+
+def test_parse_project_stylesheet_in_project_folder(tmp_path: Path) -> None:
+    for name in ["Settings.xml", "Custom.vrs"]:
+        shutil.copy(Path(USFM_TEST_PROJECT_PATH) / name, tmp_path / name)
+    (tmp_path / "usfm.sty").write_text(
+        "\\Marker zown\n\\Name zown - project copy\n\\StyleType Character\n\\TextType Other\n",
+        encoding="utf-8",
+    )
+
+    settings = FileParatextProjectSettingsParser(tmp_path).parse()
+
+    assert settings.stylesheet.get_tag("zown").style_type == UsfmStyleType.CHARACTER
 
 
 def test_parse_custom_versification_with_duplicate_segments() -> None:
