@@ -1,8 +1,10 @@
+import gc
 import time
+from typing import Sequence
 
 from testutils.corpora_test_helpers import USFM_TEST_PROJECT_PATH
 
-from machine.corpora import UsfmTokenizer, UsfmTokenType
+from machine.corpora import UsfmToken, UsfmTokenizer, UsfmTokenType
 
 
 def test_tokenize() -> None:
@@ -81,23 +83,37 @@ def test_tokenize_long_line_without_newlines_is_linear() -> None:
     tokenizer = UsfmTokenizer()
     tokenizer.tokenize(_build_single_line_usfm(50_000), preserve_whitespace=True)
 
-    small = _build_single_line_usfm(500_000)
+    small = _build_single_line_usfm(250_000)
     large = _build_single_line_usfm(2_000_000)
 
-    start = time.perf_counter()
-    tokenizer.tokenize(small, preserve_whitespace=True)
-    t_small = time.perf_counter() - start
-
-    start = time.perf_counter()
-    tokens = tokenizer.tokenize(large, preserve_whitespace=True)
-    t_large = time.perf_counter() - start
+    t_small, _ = _min_tokenize_time(tokenizer, small)
+    t_large, tokens = _min_tokenize_time(tokenizer, large)
 
     assert len(tokens) > 10000
     assert all(t.line_number == 1 for t in tokens)
-    # 4x input scales ~4x when linear vs ~16x when quadratic.
-    assert t_large < 8 * max(
-        t_small, 0.01
-    ), f"4x input took {t_large:.3f}s vs {t_small:.3f}s ({t_large / max(t_small, 0.01):.2f}x)"
+    # 8x input scales ~8x when linear vs ~64x when quadratic.
+    baseline = max(t_small, 0.01)
+    assert t_large < 24 * baseline, f"8x input took {t_large:.3f}s vs {t_small:.3f}s ({t_large / baseline:.2f}x)"
+
+
+def _min_tokenize_time(tokenizer: UsfmTokenizer, usfm: str, runs: int = 3) -> tuple[float, Sequence[UsfmToken]]:
+    best = float("inf")
+    tokens: Sequence[UsfmToken] = ()
+    for _ in range(runs):
+        tokens = ()
+        gc.collect()
+        gc_was_enabled = gc.isenabled()
+        gc.disable()
+        try:
+            start = time.perf_counter()
+            tokens = tokenizer.tokenize(usfm, preserve_whitespace=True)
+            elapsed = time.perf_counter() - start
+        finally:
+            if gc_was_enabled:
+                gc.enable()
+        if elapsed < best:
+            best = elapsed
+    return best, tokens
 
 
 def _build_single_line_usfm(min_length: int) -> str:
