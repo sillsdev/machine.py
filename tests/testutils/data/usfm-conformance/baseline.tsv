@@ -1,0 +1,30 @@
+# Baseline for usfm-bible/tcdocs commit 48a991e (main, a 3.2 draft)
+# case	result	known difference (written for this repository; one line per case that is not an exact match)
+advanced/periph	differs: verse text	attribute value edge case: escaped quote, empty value or line break inside the attributes
+biblica/CrossRefWithPipe	differs: verse text	the \usfm version line is read as text; the official result keeps it as an attribute
+paratextTests/NoErrorsPartiallyEmptyBook	differs: verse text	the source has an empty \rem followed by \h and \mt1 on later lines; the official result keeps them as the text \h\mt1 of the \rem, we start empty \h and \mt1 paragraphs; which is right is not decided here
+specExamples/attributes	differs: verse text	a \ref or the \cat of a sidebar is read differently: the category text becomes prose or a \ref ends a note early
+specExamples/chapter-verse	differs: verse text	alternate or published chapter/verse numbers are read as text; the official result keeps them as attributes
+specExamples/cross-ref	differs: verse text	the \usfm version line is read as text; the official result keeps it as an attribute
+specExamples/extended/contentCatogories2	differs: verse text	a \ref or the \cat of a sidebar is read differently: the category text becomes prose or a \ref ends a note early
+specExamples/extended/sidebars	differs: verse text	a \ref or the \cat of a sidebar is read differently: the category text becomes prose or a \ref ends a note early
+special-cases/empty-attributes	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+special-cases/figure_with_quotes_in_desc	differs: verse text	attribute value edge case: escaped quote, empty value or line break inside the attributes
+special-cases/newline-attributes	text lost	false alarm of the lost-letter check: the milestone attributes continue on the next line, so their letters are counted as lost text; the verse text itself is intact
+usfmjsTests/57-TIT.greek	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/57-TIT.partial	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/acts-1-20.aligned	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/acts_1_11.aligned	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/acts_1_4.aligned	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/acts_1_milestone	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/esb	differs: verse text	a \ref or the \cat of a sidebar is read differently: the category text becomes prose or a \ref ends a note early
+usfmjsTests/heb1-1_multi_alignment	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/mat-4-6	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/mat-4-6.whitespace	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/tit1-1_alignment	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/tit1-1_alignment_strongs	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/tit_1_12.alignment	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/tw_words	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/tw_words_chunk	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/usfm-body-testF	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
+usfmjsTests/usfmBodyTestD	differs: verse text	the \usfm version line is read as text; the official result keeps it as an attribute

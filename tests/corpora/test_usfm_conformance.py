@@ -1,0 +1,289 @@
+"""Runs the official USFM test cases (https://github.com/usfm-bible/tcdocs, folder "tests") through the parser and
+compares each result with the committed baseline. Skipped unless USFM_TCDOCS_DIR names a local copy of tcdocs.
+
+The baseline belongs to tcdocs commit 48a991e (main, a 3.2 draft): git clone https://github.com/usfm-bible/tcdocs,
+git -C tcdocs checkout 48a991e, then set USFM_TCDOCS_DIR to the clone. Another commit may report differences.
+To update the baseline, run the test with the variable set, copy the lines it reports as "regression" or "changed"
+into baseline.tsv (with a one-line reason) and delete the lines it reports as "unexpected improvement"."""
+
+import os
+import re
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+from xml.etree import ElementTree
+
+import pytest
+from testutils.corpora_test_helpers import TEST_DATA_PATH
+
+from machine.corpora import UsfmParser, UsfmParserHandler, UsfmParserState, UsfmStylesheet
+
+ENVIRONMENT_VARIABLE = "USFM_TCDOCS_DIR"
+BASELINE_PATH = TEST_DATA_PATH / "usfm-conformance" / "baseline.tsv"
+
+WHITE_SPACE = re.compile("[\\s\u00a0\u200b-\u200f\u2028\u2029\ufeff]+")
+MARKER = re.compile(r"\\\+?[A-Za-z0-9\-]+\*?")
+ATTRIBUTES = re.compile(r"\|[^\\\n]*")
+LETTER = re.compile(r"[^\W\d_]")
+
+Note = Tuple[Optional[str], Optional[str], Optional[str], str]
+
+
+def normalize(text: str) -> str:
+    return WHITE_SPACE.sub("", text)
+
+
+class Reduced:
+    def __init__(self) -> None:
+        self.book: Optional[str] = None
+        self.sequence: List[Tuple[str, str]] = []
+        self.text: Dict[Tuple[str, str], str] = defaultdict(str)
+        self.notes: List[List[Optional[str]]] = []
+
+    def non_empty_text(self) -> Dict[Tuple[str, str], str]:
+        return {k: v for k, v in self.text.items() if v}
+
+
+class RecordingHandler(UsfmParserHandler):
+    def __init__(self) -> None:
+        self.result = Reduced()
+        self.letters: Counter[str] = Counter()
+        self._chapter = "0"
+        self._verse = "0"
+        self._note: Optional[List[Optional[str]]] = None
+
+    def _record_letters(self, *values: Optional[str]) -> None:
+        for value in values:
+            if value:
+                self.letters.update(LETTER.findall(value.lower()))
+
+    def start_book(self, state: UsfmParserState, marker: str, code: str) -> None:
+        self.result.book = code
+        self._record_letters(code)
+
+    def chapter(
+        self,
+        state: UsfmParserState,
+        number: str,
+        marker: str,
+        alt_number: Optional[str],
+        pub_number: Optional[str],
+    ) -> None:
+        self._chapter, self._verse = number, "0"
+        self.result.sequence.append(("c", number))
+        self._record_letters(number, alt_number, pub_number)
+
+    def verse(
+        self,
+        state: UsfmParserState,
+        number: str,
+        marker: str,
+        alt_number: Optional[str],
+        pub_number: Optional[str],
+    ) -> None:
+        self._verse = number
+        self.result.sequence.append(("v", number))
+        self._record_letters(number, alt_number, pub_number)
+
+    def start_note(self, state: UsfmParserState, marker: str, caller: str, category: Optional[str]) -> None:
+        self._note = [marker, caller, category, ""]
+        self.result.notes.append(self._note)
+        self._record_letters(caller, category)
+
+    def end_note(self, state: UsfmParserState, marker: str, closed: bool) -> None:
+        self._note = None
+
+    def start_sidebar(self, state: UsfmParserState, marker: str, category: Optional[str]) -> None:
+        self._record_letters(category)
+
+    def ref(self, state: UsfmParserState, marker: str, display: str, target: str) -> None:
+        self.text(state, display)
+
+    def text(self, state: UsfmParserState, text: str) -> None:
+        self._record_letters(text)
+        if self._note is not None:
+            self._note[3] = (self._note[3] or "") + normalize(text)
+        else:
+            self.result.text[(self._chapter, self._verse)] += normalize(text)
+
+
+def read_expected(xml_file: Path) -> Reduced:
+    reduced = Reduced()
+    state = {"c": "0", "v": "0"}
+
+    def walk(element: ElementTree.Element) -> None:
+        tag = element.tag
+        number = element.get("number")
+        if tag == "book":
+            reduced.book = element.get("code")
+        if tag == "chapter" and number:
+            state["c"], state["v"] = number, "0"
+            reduced.sequence.append(("c", number))
+        if tag == "verse" and number:
+            state["v"] = number
+            reduced.sequence.append(("v", number))
+        if tag == "note":
+            reduced.notes.append(
+                [
+                    element.get("style"),
+                    element.get("caller"),
+                    element.get("category"),
+                    normalize("".join(element.itertext())),
+                ]
+            )
+            return
+        if element.text and tag != "usx":
+            reduced.text[(state["c"], state["v"])] += normalize(element.text)
+        for child in element:
+            walk(child)
+            if child.tail:
+                reduced.text[(state["c"], state["v"])] += normalize(child.tail)
+
+    walk(ElementTree.parse(xml_file).getroot())
+    return reduced
+
+
+def compare(expected: Reduced, actual: Reduced) -> Optional[str]:
+    differences: List[str] = []
+    if expected.book != actual.book:
+        differences.append("book code")
+    if expected.sequence != actual.sequence:
+        differences.append("chapter/verse sequence")
+    if [n[:2] for n in expected.notes] != [n[:2] for n in actual.notes]:
+        if len(expected.notes) != len(actual.notes) or [n[0] for n in expected.notes] != [n[0] for n in actual.notes]:
+            differences.append("note count/style/caller")
+        else:
+            differences.append("note caller")
+    if len(expected.notes) == len(actual.notes):
+        if [n[2] or None for n in expected.notes] != [n[2] or None for n in actual.notes]:
+            differences.append("note category")
+        if [n[3] for n in expected.notes] != [n[3] for n in actual.notes]:
+            differences.append("note text")
+    if expected.non_empty_text() != actual.non_empty_text():
+        differences.append("verse text")
+    return f"differs: {'; '.join(differences)}" if differences else None
+
+
+def lost_letters(usfm: str, handler: RecordingHandler) -> bool:
+    source = ATTRIBUTES.sub(" ", MARKER.sub(" ", usfm)).lower()
+    return bool(Counter(LETTER.findall(source)) - handler.letters)
+
+
+def evaluate(directory: Path, usfm_file: Path, metadata: str) -> Optional[str]:
+    match = re.search(r"<validated>(.*?)</validated>", metadata, re.S)
+    should_pass = match is not None and match.group(1).strip() == "pass"
+    usfm = usfm_file.read_bytes().decode("utf-8", errors="replace").lstrip("\ufeff")
+    handler = RecordingHandler()
+    try:
+        UsfmParser(usfm, handler, UsfmStylesheet("usfm.sty"), None, False).process_tokens()
+    except Exception:
+        return "throws"
+    if not should_pass:
+        return "text lost" if lost_letters(usfm, handler) else None
+    xml_file = directory / "origin.xml"
+    if not xml_file.exists():
+        return "missing origin.xml"
+    return compare(read_expected(xml_file), handler.result)
+
+
+def read_baseline(path: Path = BASELINE_PATH) -> Dict[str, str]:
+    baseline: Dict[str, str] = {}
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        if len(parts) != 3 or not parts[0] or not parts[1]:
+            raise ValueError(f"{path}:{line_number}: expected 'case<TAB>result<TAB>reason'")
+        case_id, result, _ = parts
+        if case_id in baseline:
+            raise ValueError(f"{path}:{line_number}: duplicate case id '{case_id}'")
+        baseline[case_id] = result
+    return baseline
+
+
+def test_official_cases_match_baseline() -> None:
+    root = os.environ.get(ENVIRONMENT_VARIABLE)
+    if not root:
+        pytest.skip(f"Set {ENVIRONMENT_VARIABLE} to a local copy of usfm-bible/tcdocs to run the official cases.")
+    tests_dir = Path(root) / "tests"
+    assert tests_dir.is_dir(), f"{tests_dir} does not exist"
+
+    actual: Dict[str, str] = {}
+    cases = 0
+    for metadata_file in sorted(tests_dir.rglob("metadata.xml")):
+        directory = metadata_file.parent
+        usfm_file = next((directory / n for n in ("origin.usfm", "origin.sfm") if (directory / n).exists()), None)
+        if usfm_file is None:
+            continue
+        cases += 1
+        case_id = directory.relative_to(tests_dir).as_posix()
+        result = evaluate(directory, usfm_file, metadata_file.read_text(encoding="utf-8"))
+        if result is not None:
+            actual[case_id] = result
+    assert cases > 0, "no test cases found"
+
+    expected = read_baseline()
+    problems: List[str] = []
+    for case_id, result in sorted(actual.items()):
+        if case_id not in expected:
+            problems.append(f"regression: {case_id} now '{result}' (baseline: matches)")
+        elif expected[case_id] != result:
+            problems.append(f"changed: {case_id} now '{result}' (baseline: '{expected[case_id]}')")
+    for case_id in sorted(set(expected) - set(actual)):
+        problems.append(f"unexpected improvement or missing case: {case_id} (baseline: '{expected[case_id]}')")
+    assert not problems, "\n".join(problems)
+
+
+def test_lost_letters_records_callback_arguments() -> None:
+    usfm = (
+        "\\id GEN\n"
+        "\\c 1a \\ca 2a\\ca* \\cp First\n"
+        "\\p\n"
+        "\\v 3b \\va 4b\\va*\\vp Three\\vp* Hello\\f + \\cat People\\cat* \\ft See \\ref Micah 5:2|MIC 5:2\\ref*\\f*\n"
+        "\\esb \\esbc Background\\esbc*\n"
+        "\\p Sidebar\n"
+        "\\esbe\n"
+    )
+    handler = RecordingHandler()
+    UsfmParser(usfm, handler, UsfmStylesheet("usfm.sty"), None, False).process_tokens()
+    assert not lost_letters(usfm, handler)
+    assert lost_letters(usfm + "Z", handler)
+    assert handler.result.text[("1a", "3b")] == "HelloSidebar"
+    assert handler.result.notes == [["f", "+", "People", "SeeMicah5:2"]]
+
+
+def test_compare_reports_all_differences() -> None:
+    expected = Reduced()
+    expected.book = "GEN"
+    expected.notes = [["f", "+", "People", "Alpha"]]
+    expected.text[("1", "1")] = "One"
+
+    actual = Reduced()
+    actual.book = "EXO"
+    actual.notes = [["f", "-", "Places", "Beta"]]
+    actual.text[("1", "1")] = "Two"
+
+    assert compare(expected, actual) == "differs: book code; note caller; note category; note text; verse text"
+
+
+def test_evaluate_pass_case_missing_origin_xml(tmp_path: Path) -> None:
+    usfm_file = tmp_path / "origin.usfm"
+    usfm_file.write_text("\\id GEN\n\\c 1\n\\p\n\\v 1 Text\n", encoding="utf-8")
+    assert evaluate(tmp_path, usfm_file, "<validated>pass</validated>") == "missing origin.xml"
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "case/a\tonly-two-columns\n",
+        "\tdiffers: verse text\treason\n",
+        "case/a\t\treason\n",
+        "case/a\tdiffers: verse text\treason\textra\n",
+        "case/a\tdiffers: verse text\treason\ncase/a\tthrows\tduplicate\n",
+    ],
+)
+def test_read_baseline_rejects_invalid_and_duplicate_lines(tmp_path: Path, content: str) -> None:
+    baseline = tmp_path / "baseline.tsv"
+    baseline.write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError):
+        read_baseline(baseline)
