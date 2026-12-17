@@ -53,6 +53,7 @@ class UsfmParserState:
         self.index = -1
         self.special_token = False
         self.chapter_has_verse_zero = False
+        self.has_book_or_chapter = False
         self._special_token_count: int = 0
 
     @property
@@ -124,9 +125,9 @@ class UsfmParserState:
 
     @property
     def is_verse_text(self) -> bool:
-        # Anything before verse 1 is not verse text, unless the USFM specified verse 0. Before any chapter there is
-        # no verse 0 (the C# reader starts at verse -1), so a fragment such as \p x is verse text.
-        if self.verse_ref.chapter_num >= 1 and self.verse_ref.verse_num == 0 and not self.chapter_has_verse_zero:
+        # Anything before verse 1 is not verse text, unless the USFM specified verse 0. Before any book or chapter,
+        # C#'s reader starts at verse -1 rather than 0, so a fragment such as \p x is verse text.
+        if self.has_book_or_chapter and self.verse_ref.verse_num == 0 and not self.chapter_has_verse_zero:
             return False
 
         # Sidebars and notes are not verse text
