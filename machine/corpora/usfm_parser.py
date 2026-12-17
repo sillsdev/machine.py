@@ -188,6 +188,7 @@ class UsfmParser:
                 verse_ref.book = code
             verse_ref.chapter_num = 1
             verse_ref.verse_num = 0
+            self.state.has_book_or_chapter = True
             self.state.verse_offset = 0
 
             # Book start.
@@ -229,6 +230,7 @@ class UsfmParser:
             verse_ref.chapter = token.data
             verse_ref.verse_num = 0
             self.state.chapter_has_verse_zero = False
+            self.state.has_book_or_chapter = True
 
             # Verse offset is not zeroed for chapter 1, as it is part of intro
             if verse_ref.chapter_num != 1:
