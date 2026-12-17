@@ -110,8 +110,11 @@ class UsfmToken:
 
         self._default_attribute_name = default_attribute_name
         self.attributes = []
-        for i, attr_match in enumerate(_ATTRIBUTE_REGEX.findall(full)):
-            self.attributes.append(UsfmAttribute(attr_match[0], attr_match[1], i))
+        full_start = match.start("full")
+        for attr_match in _ATTRIBUTE_REGEX.finditer(full):
+            self.attributes.append(
+                UsfmAttribute(attr_match.group(1), attr_match.group(2), full_start + attr_match.start(2))
+            )
         return text
 
     def copy_attributes(self, source_token: UsfmToken) -> None:
