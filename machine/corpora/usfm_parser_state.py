@@ -27,12 +27,27 @@ class UsfmParserElement:
 
 
 class UsfmParserState:
+    """The state of a UsfmParser.
+
+    While the parser calls text or opt_break, text_offset and text_end_offset give the half-open range in the tokenized
+    string that the text came from (Python string indices, code points; for opt_break, the "//"), or -1 when unknown.
+    With whitespace preserved the text equals that slice, except that ~ reads as a no-break space and except for the
+    cases listed at UsfmToken (the legacy figure caption and the unclosed milestone). When the text of an unclosed
+    milestone has a space added and contains //, every piece handed to text and opt_break, including the opt_break, gets
+    the range of the whole token. Check that the slice equals the text if you need the exact source. Without whitespace
+    preserved the range still covers the source of the text (every piece from a token split on // gets the whole token
+    range), and the text may be changed.
+    """
+
     def __init__(self, stylesheet: UsfmStylesheet, versification: Versification, tokens: Sequence[UsfmToken]) -> None:
         self._stylesheet = stylesheet
         self._stack: List[UsfmParserElement] = []
         self.verse_ref = VerseRef(versification=versification)
         self.verse_offset = 0
         self.line_number = 1
+        # Source range of the text being handed to text or opt_break, or -1; see the class docstring.
+        self.text_offset = -1
+        self.text_end_offset = -1
         self.column_number = 0
         self._tokens = tokens
         self.index = -1

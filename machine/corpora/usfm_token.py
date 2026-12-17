@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import List, Optional, Sequence
 
@@ -39,6 +39,18 @@ class UsfmAttribute:
 
 @dataclass
 class UsfmToken:
+    """A token of USFM.
+
+    offset and end_offset are indices into the tokenized string (code points, not UTF-16 units), so
+    tokenized_string[offset:end_offset] is the source. A marker token covers the marker and the data and white space
+    read with it; a milestone covers its attributes and closing \\*. They are not part of equality. With whitespace
+    preserved the tokens tile the source and the text of a token equals that slice, except that ~ reads as a no-break
+    space, and except for three cases: the legacy figure \\fig caption|src|size|loc|copy|text|ref\\fig*, whose parts
+    are re-ordered into attributes; a milestone never closed with \\*, which is read as text with a space added after
+    its marker; and the text between a milestone's marker and its |, which leaves the | and what follows it in no
+    token. Check that the slice equals the text if you need the exact source.
+    """
+
     type: UsfmTokenType
     marker: Optional[str] = None
     text: Optional[str] = None
@@ -46,6 +58,10 @@ class UsfmToken:
     data: Optional[str] = None
     line_number: int = -1
     column_number: int = -1
+    # Python string index where the source of this token starts, or -1; offset == end_offset when it has none.
+    offset: int = field(default=-1, compare=False)
+    # Python string index just after the source of this token, or -1.
+    end_offset: int = field(default=-1, compare=False)
 
     @property
     def nestless_marker(self) -> Optional[str]:
