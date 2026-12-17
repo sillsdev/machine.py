@@ -175,3 +175,17 @@ def test_unclosed_milestone_with_an_optional_break_gives_every_piece_the_whole_r
     assert len(pieces) > 1
     assert len({(start, end) for _, start, end in pieces}) == 1
     assert any(text == "//" for text, _, _ in pieces)
+
+
+def test_opt_break_without_preserved_whitespace_and_matching_length_uses_whole_range() -> None:
+    # Collapsing "  " to " " (-1) and inserting a trailing space before \p or \v (+1) leaves len(text) == source len.
+    for usfm, expected in (
+        ("\\p a  b//c\\p d", [("a b", 3, 10), ("//", 3, 10), ("c", 3, 10), ("d", 13, 14)]),
+        ("\\p a  b//c\\v 2 d", [("a b", 3, 10), ("//", 3, 10), ("c ", 3, 10), ("d", 15, 16)]),
+    ):
+        tokens = list(UsfmTokenizer(STYLESHEET).tokenize(usfm, preserve_whitespace=False))
+        assert tokens[1].text == "a b//c "
+        assert tokens[1].end_offset - tokens[1].offset == len(tokens[1].text)
+        handler = _RecordingHandler(usfm)
+        UsfmParser(usfm, handler, STYLESHEET, tokens_preserve_whitespace=False).process_tokens()
+        assert handler.pieces == expected
