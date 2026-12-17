@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from machine.corpora import UsfmStylesheet
-from machine.corpora.usfm_tag import UsfmTextProperties
+from machine.corpora.usfm_tag import UsfmStyleType, UsfmTextProperties
 
 
 def test_reads_values_with_several_words_from_the_bundled_stylesheet() -> None:
@@ -39,3 +39,17 @@ def test_reads_a_custom_stylesheet_with_several_words(tmp_path: Path) -> None:
     assert UsfmTextProperties.VERNACULAR in tag.text_properties
     assert [a.name for a in tag.attributes] == ["a", "b", "c"]
     assert tag.default_attribute_name == "a"
+
+
+def test_deletes_marker_and_end_marker_in_custom_stylesheet(tmp_path: Path) -> None:
+    base = UsfmStylesheet("usfm.sty")
+    assert base.get_tag("nd").style_type is UsfmStyleType.CHARACTER
+    assert base.get_tag("nd*").style_type is UsfmStyleType.END
+
+    path = tmp_path / "custom.sty"
+    path.write_text("\\Marker nd -\n", encoding="utf-8")
+    stylesheet = UsfmStylesheet("usfm.sty", path)
+
+    assert stylesheet.get_tag("nd").style_type is UsfmStyleType.UNKNOWN
+    assert stylesheet.get_tag("nd*").style_type is UsfmStyleType.UNKNOWN
+    assert stylesheet.get_tag("w").style_type is UsfmStyleType.CHARACTER
