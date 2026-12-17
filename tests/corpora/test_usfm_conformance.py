@@ -16,7 +16,7 @@ from machine.corpora import UsfmParser, UsfmParserHandler, UsfmParserState, Usfm
 ENVIRONMENT_VARIABLE = "USFM_TCDOCS_DIR"
 BASELINE_PATH = TEST_DATA_PATH / "usfm-conformance" / "baseline.tsv"
 
-WHITE_SPACE = re.compile("[\\s ​-‏  ﻿]+")
+WHITE_SPACE = re.compile("[\\s\u00a0\u200b-\u200f\u2028\u2029\ufeff]+")
 MARKER = re.compile(r"\\\+?[A-Za-z0-9\-]+\*?")
 ATTRIBUTES = re.compile(r"\|[^\\\n]*")
 LETTER = re.compile(r"[^\W\d_]")
@@ -138,7 +138,7 @@ def lost_letters(usfm: str, handler: RecordingHandler) -> bool:
 def evaluate(directory: Path, usfm_file: Path, metadata: str) -> Optional[str]:
     match = re.search(r"<validated>(.*?)</validated>", metadata, re.S)
     should_pass = match is not None and match.group(1).strip() == "pass"
-    usfm = usfm_file.read_bytes().decode("utf-8", errors="replace").lstrip("﻿")
+    usfm = usfm_file.read_bytes().decode("utf-8", errors="replace").lstrip("\ufeff")
     handler = RecordingHandler()
     try:
         UsfmParser(usfm, handler, UsfmStylesheet("usfm.sty"), None, False).process_tokens()
