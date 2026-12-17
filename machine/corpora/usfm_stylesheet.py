@@ -27,11 +27,7 @@ class UsfmStylesheet:
         self._tags: Dict[str, UsfmTag] = {}
         self._parse(filename)
         if alternate_filename is not None:
-            try:
-                self._parse(alternate_filename)
-            except UnicodeDecodeError:
-                encoding = detect_encoding(alternate_filename)
-                self._parse(alternate_filename, encoding)
+            self._parse(alternate_filename)
 
     def get_tag(self, marker: str) -> UsfmTag:
         tag = self._tags.get(marker)
@@ -48,7 +44,7 @@ class UsfmStylesheet:
         tag.style_type = UsfmStyleType.UNKNOWN
         return tag
 
-    def _parse(self, filename: StrPath, encoding: str = "utf-8-sig") -> None:
+    def _parse(self, filename: StrPath) -> None:
         if not isinstance(filename, Path):
             filename = Path(filename)
         if not filename.is_file():
@@ -58,8 +54,12 @@ class UsfmStylesheet:
             else:
                 raise FileNotFoundError("The stylesheet does not exist.")
 
-        with filename.open("r", encoding=encoding) as stream:
-            entries = _split_stylesheet(stream)
+        try:
+            with filename.open("r", encoding="utf-8-sig") as stream:
+                entries = _split_stylesheet(stream)
+        except UnicodeDecodeError:
+            with filename.open("r", encoding=detect_encoding(filename)) as stream:
+                entries = _split_stylesheet(stream)
 
         for i in range(len(entries)):
             entry_marker, entry_text = entries[i]
