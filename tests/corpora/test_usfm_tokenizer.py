@@ -91,9 +91,9 @@ def test_tokenize_long_line_without_newlines_is_linear() -> None:
 
     assert len(tokens) > 10000
     assert all(t.line_number == 1 for t in tokens)
-    # 8x input scales ~8x when linear vs ~64x when quadratic.
+    # 8x input scales ~8x when linear vs ~22x under coverage when quadratic.
     baseline = max(t_small, 0.01)
-    assert t_large < 24 * baseline, f"8x input took {t_large:.3f}s vs {t_small:.3f}s ({t_large / baseline:.2f}x)"
+    assert t_large < 14 * baseline, f"8x input took {t_large:.3f}s vs {t_small:.3f}s ({t_large / baseline:.2f}x)"
 
 
 def _min_tokenize_time(tokenizer: UsfmTokenizer, usfm: str, runs: int = 3) -> tuple[float, Sequence[UsfmToken]]:
