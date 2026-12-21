@@ -95,9 +95,8 @@ class ScriptureRef(Comparable):
 
         res = self.verse_ref.compare_to(other.verse_ref, compare_segments=compare_segments)
         reverse_res = other.verse_ref.compare_to(self.verse_ref, compare_segments=compare_segments)
-        if res ^ reverse_res > 0 or (res != 0 and res == reverse_res):
-            # In some situations involving double mappings, this > other does not imply other <= this.
-            # In these situations, convert both to Original versification and then compare them.
+        if _sign(res) != -_sign(reverse_res):
+            # Double mappings can make the two directions disagree; the Original versification gives both one answer.
             res = self.verse_ref.to_versification(ORIGINAL_VERSIFICATION).compare_to(
                 other.verse_ref.to_versification(ORIGINAL_VERSIFICATION), compare_segments=compare_segments
             )
@@ -132,6 +131,10 @@ class ScriptureRef(Comparable):
         if len(self.path) > 0:
             result += "/" + "/".join(str(se) for se in self.path)
         return result
+
+
+def _sign(x: int) -> int:
+    return (x > 0) - (x < 0)
 
 
 EMPTY_SCRIPTURE_REF = ScriptureRef()

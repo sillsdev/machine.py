@@ -1,6 +1,9 @@
+from io import StringIO
+
 from pytest import raises
 
 from machine.corpora import ScriptureRef
+from machine.scripture import ENGLISH_VERSIFICATION, ORIGINAL_VERSIFICATION, Versification
 
 
 def test_compare_to():
@@ -20,6 +23,34 @@ def test_compare_to():
     assert compare_to("MAT 1:0/p", "MAT 1:0/2:esb") == 1, "RelaxedSameLevel"
     assert compare_to("MAT 1:0/esb", "MAT 1:0/1:esb/1:p") == -1, "RelaxedParentChild"
     assert compare_to("MAT 1:0/2:esb", "MAT 1:0/esb/p") == -1, "ParentRelaxedChild"
+
+
+def test_compare_to_double_mapping_is_antisymmetric() -> None:
+    # Custom 14:8 holds Original 14:8-9; custom 14:9 and 14:10 together hold Original 14:10.
+    custom = Versification.parse(
+        StringIO("GEN 14:8 = GEN 14:9\nGEN 14:8 = GEN 14:8\nGEN 14:9 = GEN 14:10\nGEN 14:10 = GEN 14:10\n"),
+        "custom.vrs",
+        Versification("custom", "custom.vrs", ORIGINAL_VERSIFICATION),
+        "custom",
+    )
+    # English 1CH 12:4 holds Original 12:4-5.
+    expected_signs = [
+        (custom, "GEN 14:8", "GEN 14:9", -1),
+        (custom, "GEN 14:9", "GEN 14:9", 1),
+        (custom, "GEN 14:9", "GEN 14:10", 0),
+        (custom, "GEN 14:10", "GEN 14:10", 0),
+        (custom, "GEN 14:11", "GEN 14:10", 1),
+        (ENGLISH_VERSIFICATION, "1CH 12:4", "1CH 12:4", 1),
+        (ENGLISH_VERSIFICATION, "1CH 12:4", "1CH 12:5", 0),
+        (ENGLISH_VERSIFICATION, "1CH 12:5", "1CH 12:5", 1),
+    ]
+    for versification, ref_str, original_str, expected in expected_signs:
+        ref = ScriptureRef.parse(ref_str, versification)
+        original = ScriptureRef.parse(original_str, ORIGINAL_VERSIFICATION)
+        for compare_segments in (True, False):
+            case = f"{versification.name} {ref_str} vs Original {original_str}, compare_segments={compare_segments}"
+            assert sign(ref.compare_to(original, compare_segments)) == expected, case
+            assert sign(original.compare_to(ref, compare_segments)) == -expected, case
 
 
 def test_is_equal_to():
@@ -46,3 +77,7 @@ def compare_to(ref1_str, ref2_str):
     ref2 = ScriptureRef.parse(ref2_str)
 
     return ref1.compare_to(ref2)
+
+
+def sign(x: int) -> int:
+    return (x > 0) - (x < 0)

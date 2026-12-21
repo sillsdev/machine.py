@@ -202,16 +202,16 @@ class NParallelTextCorpus(NParallelTextCorpusBase):
                         for i in non_min_ref_indexes:
                             same_ref_rows[i].clear()
                     else:
-                        any_non_min_iterators_mid_range = any(
-                            [not completed[i] and not current_rows[i].is_range_start and current_rows[i].is_in_range]
-                        )
-                        for row in self._create_min_ref_rows(
-                            range_info,
-                            current_rows,
-                            min_ref_indexes,
-                            non_min_ref_indexes,
-                            same_ref_rows,
-                            [
+                        non_min_mid_range = [
+                            i in non_min_ref_indexes
+                            and not completed[i]
+                            and not current_rows[i].is_range_start
+                            and current_rows[i].is_in_range
+                            for i in range(self.n)
+                        ]
+                        any_non_min_iterators_mid_range = any(non_min_mid_range)
+                        force_in_range = [
+                            (
                                 i in min_ref_indexes
                                 and any_non_min_iterators_mid_range
                                 and all(
@@ -220,8 +220,21 @@ class NParallelTextCorpus(NParallelTextCorpusBase):
                                         for j in non_min_ref_indexes
                                     ]
                                 )
-                                for i in range(self.n)
-                            ],
+                            )
+                            # A corpus mid-range covers the min ref, so its empty side of that row is in the range.
+                            or (
+                                non_min_mid_range[i]
+                                and all(current_rows[j].text_id == current_rows[i].text_id for j in min_ref_indexes)
+                            )
+                            for i in range(self.n)
+                        ]
+                        for row in self._create_min_ref_rows(
+                            range_info,
+                            current_rows,
+                            min_ref_indexes,
+                            non_min_ref_indexes,
+                            same_ref_rows,
+                            force_in_range,
                         ):
                             yield row
                     for i in min_ref_indexes:
