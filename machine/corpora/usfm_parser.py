@@ -427,7 +427,9 @@ class UsfmParser:
                     # Replace // with <optbreak/>
                     for part in _OPT_BREAK_SPLITTER.split(text):
                         self.state.text_offset = token.offset + part_start if verbatim else token.offset
-                        self.state.text_end_offset = self.state.text_offset + len(part) if verbatim else token.end_offset
+                        self.state.text_end_offset = (
+                            self.state.text_offset + len(part) if verbatim else token.end_offset
+                        )
                         part_start += len(part)
                         if part == "//":
                             self.handler.opt_break(self.state)

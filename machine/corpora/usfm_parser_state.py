@@ -30,8 +30,8 @@ class UsfmParserState:
     """The state of a UsfmParser.
 
     While the parser calls text or opt_break, text_offset and text_end_offset give the half-open range in the tokenized
-    string that the text came from (Python string indices, code points; for opt_break, the "//"), or -1 outside those calls
-    or when unknown.
+    string that the text came from (Python string indices, code points; for opt_break, the "//"), or -1 outside those
+    calls or when unknown.
     With whitespace preserved the text equals that slice, except that ~ reads as a no-break space and except for the
     cases listed at UsfmToken (the legacy figure caption and the unclosed milestone). When the text of an unclosed
     milestone has a space added and contains //, every piece handed to text and opt_break, including the opt_break, gets

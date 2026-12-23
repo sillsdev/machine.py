@@ -2,7 +2,7 @@ from typing import Optional
 
 from testutils.corpora_test_helpers import USFM_TEST_PROJECT_PATH
 
-from machine.corpora import UsfmStylesheet, UsfmToken, UsfmTokenizer, UsfmTokenType
+from machine.corpora import UsfmStylesheet, UsfmTokenizer, UsfmTokenType
 
 
 def test_tokenize() -> None:
