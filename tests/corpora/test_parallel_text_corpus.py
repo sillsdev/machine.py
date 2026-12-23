@@ -1227,6 +1227,52 @@ def test_get_rows_different_versifications_with_double_mapping():
     )  # 17 aligns to every row (8) and then every other row also aligns to the row with the same reference (7)
 
 
+def test_get_rows_source_only_row_inside_target_range() -> None:
+    source_corpus = DictionaryTextCorpus(
+        MemoryText(
+            "1CH",
+            [
+                text_row("1CH", ScriptureRef.parse(f"1CH 12:{v}", ORIGINAL_VERSIFICATION), f"source verse {v} .")
+                for v in range(3, 8)
+            ],
+        )
+    )
+    source_corpus.versification = ORIGINAL_VERSIFICATION
+
+    target_corpus = DictionaryTextCorpus(
+        MemoryText(
+            "1CH",
+            [
+                text_row(
+                    "1CH",
+                    ScriptureRef.parse("1CH 12:3", ENGLISH_VERSIFICATION),
+                    "target verses three to five .",
+                    TextRowFlags.SENTENCE_START | TextRowFlags.IN_RANGE | TextRowFlags.RANGE_START,
+                ),
+                text_row("1CH", ScriptureRef.parse("1CH 12:4", ENGLISH_VERSIFICATION), flags=TextRowFlags.IN_RANGE),
+                text_row("1CH", ScriptureRef.parse("1CH 12:5", ENGLISH_VERSIFICATION), flags=TextRowFlags.IN_RANGE),
+                text_row("1CH", ScriptureRef.parse("1CH 12:6", ENGLISH_VERSIFICATION), "target verse six ."),
+            ],
+        )
+    )
+    target_corpus.versification = ENGLISH_VERSIFICATION
+
+    # English 1CH 12:4 is Original 12:5, so Original 12:4 pairs with no target row.
+    rows = list(StandardParallelTextCorpus(source_corpus, target_corpus, all_source_rows=True))
+
+    assert len(rows) == 5
+    assert rows[1].source_refs == [ScriptureRef.parse("1CH 12:4", ORIGINAL_VERSIFICATION)]
+    assert rows[1].target_refs == [ScriptureRef.parse("1CH 12:4", ENGLISH_VERSIFICATION)]
+    assert rows[1].target_segment == []
+    assert rows[1].is_target_in_range and not rows[1].is_target_range_start
+    assert rows[2].source_refs == [ScriptureRef.parse("1CH 12:5", ORIGINAL_VERSIFICATION)]
+    assert rows[2].target_refs == [ScriptureRef.parse("1CH 12:4", ENGLISH_VERSIFICATION)]
+    assert rows[2].is_target_in_range
+    assert rows[4].source_refs == [ScriptureRef.parse("1CH 12:7", ORIGINAL_VERSIFICATION)]
+    assert rows[4].target_segment == "target verse six .".split()
+    assert not rows[4].is_target_in_range
+
+
 def test_get_rows_different_versifications_with_verse_segments():
     source_corpus = DictionaryTextCorpus(
         MemoryText(
