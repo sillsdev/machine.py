@@ -80,7 +80,7 @@ class HuggingFaceNmtModel(TranslationModel):
 
 class _Trainer(HuggingFaceNmtModelTrainer):
     def __init__(self, model: HuggingFaceNmtModel, corpus: Union[ParallelTextCorpus, Dataset]) -> None:
-        self._model = model
+        self._nmt_model = model
         src_lang = model._pipeline_kwargs.get("src_lang")
         tgt_lang = model._pipeline_kwargs.get("tgt_lang")
         max_length = model._pipeline_kwargs.get("max_length")
@@ -90,7 +90,7 @@ class _Trainer(HuggingFaceNmtModelTrainer):
 
     def save(self) -> None:
         super().save()
-        output_dir = Path(str(self._model.training_args.output_dir))
-        if output_dir != self._model._model_path:
-            shutil.copytree(output_dir, self._model._model_path)
-        self._model.reset_engine()
+        output_dir = Path(str(self._nmt_model.training_args.output_dir))
+        if output_dir != self._nmt_model._model_path:
+            shutil.copytree(output_dir, self._nmt_model._model_path)
+        self._nmt_model.reset_engine()
