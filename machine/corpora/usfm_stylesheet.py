@@ -54,12 +54,7 @@ class UsfmStylesheet:
             else:
                 raise FileNotFoundError("The stylesheet does not exist.")
 
-        try:
-            with filename.open("r", encoding="utf-8-sig") as stream:
-                entries = _split_stylesheet(stream)
-        except UnicodeDecodeError:
-            with filename.open("r", encoding=detect_encoding(filename)) as stream:
-                entries = _split_stylesheet(stream)
+        entries = _read_stylesheet(filename)
 
         for i in range(len(entries)):
             entry_marker, entry_text = entries[i]
@@ -137,6 +132,19 @@ _TEXT_PROPERTY_MAPPINGS = {
     "book": UsfmTextProperties.BOOK,
     "note": UsfmTextProperties.NOTE,
 }
+
+
+def _read_stylesheet(filename: Path) -> List[Tuple[str, str]]:
+    # cp1252 decodes UTF-16 and UTF-32 without error, so a file with NUL bytes is left to detection
+    encodings = ["utf-8-sig"] if b"\0" in filename.read_bytes() else ["utf-8-sig", "cp1252"]
+    for encoding in encodings:
+        try:
+            with filename.open("r", encoding=encoding) as stream:
+                return _split_stylesheet(stream)
+        except UnicodeDecodeError:
+            pass
+    with filename.open("r", encoding=detect_encoding(filename)) as stream:
+        return _split_stylesheet(stream)
 
 
 def _split_stylesheet(stream: TextIO) -> List[Tuple[str, str]]:

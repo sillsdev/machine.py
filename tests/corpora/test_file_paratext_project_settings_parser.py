@@ -1,6 +1,7 @@
 import shutil
 from pathlib import Path
 
+import pytest
 from testutils.corpora_test_helpers import USFM_TEST_PROJECT_PATH
 from testutils.memory_paratext_project_settings_parser import MemoryParatextProjectSettingsParser
 
@@ -49,16 +50,18 @@ def test_parse_project_stylesheet_in_project_folder(tmp_path: Path) -> None:
     assert settings.stylesheet.get_tag("zown").style_type == UsfmStyleType.CHARACTER
 
 
-def test_parse_project_stylesheet_in_project_folder_latin1(tmp_path: Path) -> None:
+@pytest.mark.parametrize("encoding", ["cp1252", "utf-16", "utf-16-le"])
+def test_parse_project_stylesheet_in_project_folder_non_utf8(tmp_path: Path, encoding: str) -> None:
     for name in ["Settings.xml", "Custom.vrs"]:
         shutil.copy(Path(USFM_TEST_PROJECT_PATH) / name, tmp_path / name)
     (tmp_path / "usfm.sty").write_bytes(
-        "\\Marker zown\n\\Name zown - versión española\n\\StyleType Character\n\\TextType Other\n".encode("latin-1")
+        "\\Marker zown\n\\Name versión\n\\StyleType Character\n\\TextType Other\n".encode(encoding)
     )
 
     settings = FileParatextProjectSettingsParser(tmp_path).parse()
 
     tag = settings.stylesheet.get_tag("zown")
+    assert tag.name == "versión"
     assert tag.style_type is UsfmStyleType.CHARACTER
     assert tag.text_type is UsfmTextType.OTHER
 
