@@ -28,8 +28,9 @@ class FileParatextProjectFileHandler(ParatextProjectFileHandler):
         if custom_stylesheet_file_name is None:
             custom_stylesheet_file_name = "custom.sty"
         custom_stylesheet_path = self._project_dir / custom_stylesheet_file_name
+        stylesheet_file_name = self._get_file_name(file_name)
         return UsfmStylesheet(
-            file_name,
+            self._project_dir / stylesheet_file_name if stylesheet_file_name is not None else file_name,
             custom_stylesheet_path if custom_stylesheet_path.is_file() else None,
         )
 

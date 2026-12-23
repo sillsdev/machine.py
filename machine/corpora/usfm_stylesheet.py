@@ -1,9 +1,11 @@
+import codecs
+from io import BytesIO, StringIO
 from pathlib import Path
 from typing import Dict, List, Optional, TextIO, Tuple
 
 import regex as re
 
-from ..utils.file_utils import detect_encoding
+from ..utils.file_utils import detect_encoding_from_stream
 from ..utils.string_utils import parse_float, parse_integer
 from ..utils.typeshed import StrPath
 from .usfm_tag import UsfmJustification, UsfmStyleAttribute, UsfmStyleType, UsfmTag, UsfmTextProperties, UsfmTextType
@@ -27,11 +29,7 @@ class UsfmStylesheet:
         self._tags: Dict[str, UsfmTag] = {}
         self._parse(filename)
         if alternate_filename is not None:
-            try:
-                self._parse(alternate_filename)
-            except UnicodeDecodeError:
-                encoding = detect_encoding(alternate_filename)
-                self._parse(alternate_filename, encoding)
+            self._parse(alternate_filename)
 
     def get_tag(self, marker: str) -> UsfmTag:
         tag = self._tags.get(marker)
@@ -48,7 +46,7 @@ class UsfmStylesheet:
         tag.style_type = UsfmStyleType.UNKNOWN
         return tag
 
-    def _parse(self, filename: StrPath, encoding: str = "utf-8-sig") -> None:
+    def _parse(self, filename: StrPath) -> None:
         if not isinstance(filename, Path):
             filename = Path(filename)
         if not filename.is_file():
@@ -58,8 +56,7 @@ class UsfmStylesheet:
             else:
                 raise FileNotFoundError("The stylesheet does not exist.")
 
-        with filename.open("r", encoding=encoding) as stream:
-            entries = _split_stylesheet(stream)
+        entries = _read_stylesheet(filename)
 
         for i in range(len(entries)):
             entry_marker, entry_text = entries[i]
@@ -139,6 +136,25 @@ _TEXT_PROPERTY_MAPPINGS = {
 }
 
 
+def _read_stylesheet(filename: Path) -> List[Tuple[str, str]]:
+    data = filename.read_bytes()
+    # UTF-16 and UTF-32 decode as cp1252, and as UTF-8 when the text is ASCII, so a file with NUL bytes is left to
+    # detection unless a UTF-8 byte order mark names its encoding
+    if data.startswith(codecs.BOM_UTF8):
+        encodings = ["utf-8-sig"]
+    elif b"\0" in data:
+        encodings = []
+    else:
+        encodings = ["utf-8", "cp1252"]
+    for encoding in encodings:
+        try:
+            return _split_stylesheet(StringIO(data.decode(encoding), newline=None))
+        except UnicodeDecodeError:
+            pass
+    encoding = detect_encoding_from_stream(BytesIO(data))
+    return _split_stylesheet(StringIO(data.decode(encoding), newline=None))
+
+
 def _split_stylesheet(stream: TextIO) -> List[Tuple[str, str]]:
     entries: List[Tuple[str, str]] = []
     for line in stream:
@@ -152,7 +168,7 @@ def _split_stylesheet(stream: TextIO) -> List[Tuple[str, str]]:
             # ignore lines that do not start with a backslash
             continue
 
-        parts = line.split(maxsplit=2)
+        parts = line.split(maxsplit=1)
         entries.append((parts[0][1:].lower(), parts[1].strip() if len(parts) > 1 else ""))
     return entries
 
