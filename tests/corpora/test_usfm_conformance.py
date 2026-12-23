@@ -3,8 +3,9 @@ compares each result with the committed baseline. Skipped unless USFM_TCDOCS_DIR
 
 The baseline belongs to tcdocs commit 48a991e (main, a 3.2 draft): git clone https://github.com/usfm-bible/tcdocs,
 git -C tcdocs checkout 48a991e, then set USFM_TCDOCS_DIR to the clone. Another commit may report differences.
-To update the baseline, run the test with the variable set, copy the lines it reports as "regression" or "changed"
-into baseline.tsv (with a one-line reason) and delete the lines it reports as "unexpected improvement"."""
+To update the baseline, run the test with the variable set. Copy each tab-separated line it prints under "regression"
+or "changed" into baseline.tsv (replacing the case's old line) without the indentation the test runner adds, write the
+reason in place of TODO, and delete the lines of the cases it reports as "unexpected improvement"."""
 
 import os
 import re
@@ -222,16 +223,21 @@ def test_official_cases_match_baseline() -> None:
             actual[case_id] = result
     assert cases > 0, "no test cases found"
 
-    expected = read_baseline()
+    problems = report_problems(actual, read_baseline())
+    if problems:
+        pytest.fail("\n".join(problems), pytrace=False)
+
+
+def report_problems(actual: Dict[str, str], expected: Dict[str, str]) -> List[str]:
     problems: List[str] = []
     for case_id, result in sorted(actual.items()):
         if case_id not in expected:
-            problems.append(f"regression: {case_id} now '{result}' (baseline: matches)")
+            problems.append(f"# regression (baseline: matches)\n{case_id}\t{result}\tTODO")
         elif expected[case_id] != result:
-            problems.append(f"changed: {case_id} now '{result}' (baseline: '{expected[case_id]}')")
+            problems.append(f"# changed (baseline: '{expected[case_id]}')\n{case_id}\t{result}\tTODO")
     for case_id in sorted(set(expected) - set(actual)):
-        problems.append(f"unexpected improvement or missing case: {case_id} (baseline: '{expected[case_id]}')")
-    assert not problems, "\n".join(problems)
+        problems.append(f"# unexpected improvement or missing case: {case_id} (baseline: '{expected[case_id]}')")
+    return problems
 
 
 def test_lost_letters_records_callback_arguments() -> None:
@@ -264,6 +270,13 @@ def test_compare_reports_all_differences() -> None:
     actual.text[("1", "1")] = "Two"
 
     assert compare(expected, actual) == "differs: book code; note caller; note category; note text; verse text"
+
+
+def test_reported_lines_load_as_a_baseline(tmp_path: Path) -> None:
+    problems = report_problems({"case/a": "throws", "case/b": "text lost"}, {"case/b": "throws", "case/c": "throws"})
+    baseline = tmp_path / "baseline.tsv"
+    baseline.write_text("\n".join(problems) + "\n", encoding="utf-8")
+    assert read_baseline(baseline) == {"case/a": "throws", "case/b": "text lost"}
 
 
 def test_evaluate_pass_case_missing_origin_xml(tmp_path: Path) -> None:
