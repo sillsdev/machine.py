@@ -24,7 +24,7 @@ BASELINE_PATH = TEST_DATA_PATH / "usfm-conformance" / "baseline.tsv"
 
 WHITE_SPACE = re.compile("[\\s\u00a0\u200b-\u200f\u2028\u2029\ufeff]+")
 MARKER = re.compile(r"\\\+?[A-Za-z0-9\-]+\*?")
-ATTRIBUTES = re.compile(r"\|[^\\\n]*")
+ATTRIBUTES = re.compile(r"\|[^\\]*")
 LETTER = re.compile(r"[^\W\d_]")
 # USX elements that start a word, as the parser's start events for them do. A verse starts one too, which
 # matters when a source repeats a verse number and the two texts are joined.
@@ -193,13 +193,19 @@ def compare(expected: Reduced, actual: Reduced) -> Optional[str]:
 
 
 def lost_letters(usfm: str, handler: RecordingHandler) -> bool:
-    source = ATTRIBUTES.sub(" ", MARKER.sub(" ", usfm)).lower()
+    # Strip attribute spans before markers so multiline attributes end at the closing backslash.
+    source = MARKER.sub(" ", ATTRIBUTES.sub(" ", usfm)).lower()
     return bool(Counter(LETTER.findall(source)) - handler.letters)
 
 
 def evaluate(directory: Path, usfm_file: Path, metadata: str) -> Optional[str]:
     match = re.search(r"<validated>(.*?)</validated>", metadata, re.S)
-    should_pass = match is not None and match.group(1).strip() == "pass"
+    if match is None:
+        return "invalid metadata: missing <validated>"
+    status = match.group(1).strip()
+    if status not in ("pass", "fail"):
+        return f"invalid metadata: unexpected <validated> '{status}'"
+    should_pass = status == "pass"
     usfm = usfm_file.read_bytes().decode("utf-8", errors="replace").lstrip("\ufeff")
     handler = RecordingHandler()
     try:
@@ -335,9 +341,23 @@ def test_reported_lines_load_as_a_baseline(tmp_path: Path) -> None:
     assert read_baseline(baseline) == {"case/a": "throws", "case/b": "text lost"}
 
 
-def test_evaluate_pass_case_missing_origin_xml(tmp_path: Path) -> None:
+def test_lost_letters_allows_multiline_milestone_attributes() -> None:
+    usfm = '\\id GEN\n\\c 1\n\\p\n\\v 22 Before \\qt1-s |sid="qt1_ACT_17:22"\nwho="Paul"\\*After\n'
+    handler = RecordingHandler()
+    UsfmParser(usfm, handler, UsfmStylesheet("usfm.sty"), None, False).process_tokens()
+
+    assert handler.result.non_empty_text()[("1", "22")] == "Before After"
+    assert not lost_letters(usfm, handler)
+
+
+def test_evaluate_reports_invalid_metadata_and_missing_origin_xml(tmp_path: Path) -> None:
     usfm_file = tmp_path / "origin.usfm"
     usfm_file.write_text("\\id GEN\n\\c 1\n\\p\n\\v 1 Text\n", encoding="utf-8")
+    assert evaluate(tmp_path, usfm_file, "") == "invalid metadata: missing <validated>"
+    assert (
+        evaluate(tmp_path, usfm_file, "<validated>maybe</validated>")
+        == "invalid metadata: unexpected <validated> 'maybe'"
+    )
     assert evaluate(tmp_path, usfm_file, "<validated>pass</validated>") == "missing origin.xml"
 
 

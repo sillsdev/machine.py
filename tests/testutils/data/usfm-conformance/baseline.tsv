@@ -11,7 +11,6 @@ specExamples/extended/contentCatogories2	differs: verse text	a \ref or the \cat 
 specExamples/extended/sidebars	differs: verse text	a \ref or the \cat of a sidebar is read differently: the category text becomes prose or a \ref ends a note early
 special-cases/empty-attributes	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
 special-cases/figure_with_quotes_in_desc	differs: verse text	attribute value edge case: escaped quote, empty value or line break inside the attributes
-special-cases/newline-attributes	text lost	false alarm of the lost-letter check: the milestone attributes continue on the next line, so their letters are counted as lost text; the verse text itself is intact
 usfmjsTests/57-TIT.greek	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
 usfmjsTests/57-TIT.partial	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
 usfmjsTests/acts-1-20.aligned	differs: verse text	uses milestones or x- attributes of its own that the bundled sheet does not declare
