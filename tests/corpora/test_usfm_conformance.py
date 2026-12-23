@@ -11,13 +11,13 @@ import os
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 from xml.etree import ElementTree
 
 import pytest
 from testutils.corpora_test_helpers import TEST_DATA_PATH
 
-from machine.corpora import UsfmParser, UsfmParserHandler, UsfmParserState, UsfmStylesheet
+from machine.corpora import UsfmAttribute, UsfmParser, UsfmParserHandler, UsfmParserState, UsfmStylesheet
 
 ENVIRONMENT_VARIABLE = "USFM_TCDOCS_DIR"
 BASELINE_PATH = TEST_DATA_PATH / "usfm-conformance" / "baseline.tsv"
@@ -26,12 +26,15 @@ WHITE_SPACE = re.compile("[\\s\u00a0\u200b-\u200f\u2028\u2029\ufeff]+")
 MARKER = re.compile(r"\\\+?[A-Za-z0-9\-]+\*?")
 ATTRIBUTES = re.compile(r"\|[^\\\n]*")
 LETTER = re.compile(r"[^\W\d_]")
+# USX elements that start a word, as the parser's start events for them do. A verse starts one too, which
+# matters when a source repeats a verse number and the two texts are joined.
+BLOCK_ELEMENTS = frozenset(("para", "row", "cell"))
 
 Note = Tuple[Optional[str], Optional[str], Optional[str], str]
 
 
 def normalize(text: str) -> str:
-    return WHITE_SPACE.sub("", text)
+    return WHITE_SPACE.sub(" ", text).strip()
 
 
 class Reduced:
@@ -42,7 +45,8 @@ class Reduced:
         self.notes: List[List[Optional[str]]] = []
 
     def non_empty_text(self) -> Dict[Tuple[str, str], str]:
-        return {k: v for k, v in self.text.items() if v}
+        """The text of each verse with white space normalized, without the empty verses."""
+        return {k: n for k, v in self.text.items() if (n := normalize(v))}
 
 
 class RecordingHandler(UsfmParserHandler):
@@ -85,6 +89,7 @@ class RecordingHandler(UsfmParserHandler):
         self._verse = number
         self.result.sequence.append(("v", number))
         self._record_letters(number, alt_number, pub_number)
+        self._break_word()
 
     def start_note(self, state: UsfmParserState, marker: str, caller: str, category: Optional[str]) -> None:
         self._note = [marker, caller, category, ""]
@@ -93,6 +98,25 @@ class RecordingHandler(UsfmParserHandler):
 
     def end_note(self, state: UsfmParserState, marker: str, closed: bool) -> None:
         self._note = None
+
+    def start_para(
+        self,
+        state: UsfmParserState,
+        marker: str,
+        unknown: bool,
+        attributes: Optional[Sequence[UsfmAttribute]],
+    ) -> None:
+        self._break_word()
+
+    def start_row(self, state: UsfmParserState, marker: str) -> None:
+        self._break_word()
+
+    def start_cell(self, state: UsfmParserState, marker: str, align: str, colspan: int) -> None:
+        self._break_word()
+
+    def _break_word(self) -> None:
+        if self._note is None:
+            self.result.text[(self._chapter, self._verse)] += " "
 
     def start_sidebar(self, state: UsfmParserState, marker: str, category: Optional[str]) -> None:
         self._record_letters(category)
@@ -103,9 +127,9 @@ class RecordingHandler(UsfmParserHandler):
     def text(self, state: UsfmParserState, text: str) -> None:
         self._record_letters(text)
         if self._note is not None:
-            self._note[3] = (self._note[3] or "") + normalize(text)
+            self._note[3] = (self._note[3] or "") + text
         else:
-            self.result.text[(self._chapter, self._verse)] += normalize(text)
+            self.result.text[(self._chapter, self._verse)] += text
 
 
 def read_expected(xml_file: Path) -> Reduced:
@@ -123,22 +147,25 @@ def read_expected(xml_file: Path) -> Reduced:
         if tag == "verse" and number:
             state["v"] = number
             reduced.sequence.append(("v", number))
+            reduced.text[(state["c"], state["v"])] += " "
         if tag == "note":
             reduced.notes.append(
                 [
                     element.get("style"),
                     element.get("caller"),
                     element.get("category"),
-                    normalize("".join(element.itertext())),
+                    "".join(element.itertext()),
                 ]
             )
             return
+        if tag in BLOCK_ELEMENTS:
+            reduced.text[(state["c"], state["v"])] += " "
         if element.text and tag != "usx":
-            reduced.text[(state["c"], state["v"])] += normalize(element.text)
+            reduced.text[(state["c"], state["v"])] += element.text
         for child in element:
             walk(child)
             if child.tail:
-                reduced.text[(state["c"], state["v"])] += normalize(child.tail)
+                reduced.text[(state["c"], state["v"])] += child.tail
 
     walk(ElementTree.parse(xml_file).getroot())
     return reduced
@@ -158,7 +185,7 @@ def compare(expected: Reduced, actual: Reduced) -> Optional[str]:
     if len(expected.notes) == len(actual.notes):
         if [n[2] or None for n in expected.notes] != [n[2] or None for n in actual.notes]:
             differences.append("note category")
-        if [n[3] for n in expected.notes] != [n[3] for n in actual.notes]:
+        if [normalize(n[3] or "") for n in expected.notes] != [normalize(n[3] or "") for n in actual.notes]:
             differences.append("note text")
     if expected.non_empty_text() != actual.non_empty_text():
         differences.append("verse text")
@@ -254,8 +281,8 @@ def test_lost_letters_records_callback_arguments() -> None:
     UsfmParser(usfm, handler, UsfmStylesheet("usfm.sty"), None, False).process_tokens()
     assert not lost_letters(usfm, handler)
     assert lost_letters(usfm + "Z", handler)
-    assert handler.result.text[("1a", "3b")] == "HelloSidebar"
-    assert handler.result.notes == [["f", "+", "People", "SeeMicah5:2"]]
+    assert handler.result.non_empty_text()[("1a", "3b")] == "Hello Sidebar"
+    assert [n[:3] + [normalize(n[3] or "")] for n in handler.result.notes] == [["f", "+", "People", "See Micah 5:2"]]
 
 
 def test_compare_reports_all_differences() -> None:
@@ -270,6 +297,35 @@ def test_compare_reports_all_differences() -> None:
     actual.text[("1", "1")] = "Two"
 
     assert compare(expected, actual) == "differs: book code; note caller; note category; note text; verse text"
+
+
+def test_compare_reports_a_lost_word_break() -> None:
+    expected = Reduced()
+    expected.text[("1", "1")] = " one\n  two "
+    expected.notes = [["f", "+", None, "three four"]]
+    actual = Reduced()
+    actual.text[("1", "1")] = "one two"
+    actual.notes = [["f", "+", None, "three  four"]]
+    assert compare(expected, actual) is None
+
+    actual.text[("1", "1")] = "onetwo"
+    actual.notes[0][3] = "threefour"
+    assert compare(expected, actual) == "differs: note text; verse text"
+
+
+def test_blocks_break_words_in_parser_and_usx_text(tmp_path: Path) -> None:
+    handler = RecordingHandler()
+    usfm = "\\id GEN\n\\c 1\n\\p\n\\v 1 one\n\\p two\n\\tr \\tc1 three\\tc2 four\n"
+    UsfmParser(usfm, handler, UsfmStylesheet("usfm.sty"), None, False).process_tokens()
+    xml_file = tmp_path / "origin.xml"
+    xml_file.write_text(
+        '<usx><book code="GEN"/><chapter number="1"/><para><verse number="1"/>one</para><para>two</para>'
+        "<table><row><cell>three</cell><cell>four</cell></row></table></usx>",
+        encoding="utf-8",
+    )
+    expected = read_expected(xml_file).non_empty_text()
+    assert expected[("1", "1")] == "one two three four"
+    assert handler.result.non_empty_text() == expected
 
 
 def test_reported_lines_load_as_a_baseline(tmp_path: Path) -> None:
