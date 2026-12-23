@@ -1,6 +1,4 @@
-import gc
-import time
-from typing import Sequence
+from typing import Optional
 
 from testutils.corpora_test_helpers import USFM_TEST_PROJECT_PATH
 
@@ -80,40 +78,38 @@ def test_tokenize_line_and_column_after_newlines() -> None:
 
 
 def test_tokenize_long_line_without_newlines_is_linear() -> None:
-    tokenizer = UsfmTokenizer()
-    tokenizer.tokenize(_build_single_line_usfm(50_000), preserve_whitespace=True)
+    usfm = _ScanCountingStr(_build_single_line_usfm(50_000))
 
-    small = _build_single_line_usfm(250_000)
-    large = _build_single_line_usfm(2_000_000)
+    tokens = UsfmTokenizer().tokenize(usfm, preserve_whitespace=True)
 
-    t_small, _ = _min_tokenize_time(tokenizer, small)
-    t_large, tokens = _min_tokenize_time(tokenizer, large)
-
-    assert len(tokens) > 10000
+    assert len(tokens) > 1000
     assert all(t.line_number == 1 for t in tokens)
-    # 8x input scales ~8x when linear vs ~22x under coverage when quadratic.
-    baseline = max(t_small, 0.01)
-    assert t_large < 14 * baseline, f"8x input took {t_large:.3f}s vs {t_small:.3f}s ({t_large / baseline:.2f}x)"
+    # A rescan from the start on every token would be hundreds of times the length
+    assert 0 < usfm.scanned <= 3 * len(usfm)
 
 
-def _min_tokenize_time(tokenizer: UsfmTokenizer, usfm: str, runs: int = 3) -> tuple[float, Sequence[UsfmToken]]:
-    best = float("inf")
-    tokens: Sequence[UsfmToken] = ()
-    for _ in range(runs):
-        tokens = ()
-        gc.collect()
-        gc_was_enabled = gc.isenabled()
-        gc.disable()
-        try:
-            start = time.perf_counter()
-            tokens = tokenizer.tokenize(usfm, preserve_whitespace=True)
-            elapsed = time.perf_counter() - start
-        finally:
-            if gc_was_enabled:
-                gc.enable()
-        if elapsed < best:
-            best = elapsed
-    return best, tokens
+class _ScanCountingStr(str):
+    """Counts the characters that line-break searches and slices read, which does not depend on timing."""
+
+    scanned = 0
+
+    def count(self, sub: str, start: int = 0, end: Optional[int] = None) -> int:  # type: ignore[override]
+        start, end, _ = slice(start, end).indices(len(self))
+        if sub == "\n":
+            self.scanned += max(end - start, 0)
+        return super().count(sub, start, end)
+
+    def rfind(self, sub: str, start: int = 0, end: Optional[int] = None) -> int:  # type: ignore[override]
+        start, end, _ = slice(start, end).indices(len(self))
+        found = super().rfind(sub, start, end)
+        if sub == "\n":
+            self.scanned += max(end - max(found, start), 0)
+        return found
+
+    def __getitem__(self, key):  # type: ignore[override]
+        if isinstance(key, slice):
+            self.scanned += len(range(*key.indices(len(self))))
+        return super().__getitem__(key)
 
 
 def _build_single_line_usfm(min_length: int) -> str:
