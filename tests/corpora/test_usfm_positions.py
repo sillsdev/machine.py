@@ -18,9 +18,13 @@ def _is_unclosed_milestone(token: UsfmToken, source: str) -> bool:
     return source.startswith("\\") and token.text is not None and token.text.startswith("\\")
 
 
-def _is_legacy_figure(tokens: List[UsfmToken], token: UsfmToken) -> bool:
-    assert token.text is not None
-    return "|" not in token.text and any(t.marker == "fig" and t.offset <= token.offset for t in tokens)
+def _is_legacy_figure(tokens: List[UsfmToken], token: UsfmToken, source: str) -> bool:
+    # Converting a legacy figure moves the caption to the "alt" attribute and gives the text token another field
+    index = next(i for i, t in enumerate(tokens) if t is token)
+    return any(
+        t.type is UsfmTokenType.ATTRIBUTE and t.get_attribute("alt") == source.strip()
+        for t in tokens[index + 1 : index + 2]
+    )
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c["id"] for c in CASES])
@@ -39,7 +43,7 @@ def test_tokens_point_at_their_source(case: dict) -> None:
                     preserve
                     and len(source) > 0
                     and not _is_unclosed_milestone(token, source)
-                    and not _is_legacy_figure(tokens, token)
+                    and not _is_legacy_figure(tokens, token, source)
                 ):
                     assert token.text == source
             elif token.type is UsfmTokenType.ATTRIBUTE:
@@ -55,6 +59,17 @@ def test_tokens_point_at_their_source(case: dict) -> None:
                 assert token.offset == covered
                 covered = token.end_offset
             assert covered == len(usfm)
+
+
+def test_only_the_caption_of_a_converted_figure_differs_from_its_source() -> None:
+    usfm = "\\p \\fig a|b|c|d|e|f|g|h\\fig* after"
+    tokens = list(UsfmTokenizer(STYLESHEET).tokenize(usfm, True))
+    excused = [
+        t.text
+        for t in tokens
+        if t.type is UsfmTokenType.TEXT and _is_legacy_figure(tokens, t, usfm[t.offset : t.end_offset])
+    ]
+    assert excused == [" f"]
 
 
 class _RecordingHandler(UsfmParserHandler):
