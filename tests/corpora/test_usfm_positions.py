@@ -1,12 +1,12 @@
 import json
-from typing import List, Tuple
+from typing import List, Optional, Sequence, Tuple
 
 import pytest
 from testutils.corpora_test_helpers import TEST_DATA_PATH
 
 from machine.corpora import UsfmParser, UsfmParserHandler, UsfmParserState, UsfmStylesheet, UsfmTokenizer, UsfmTokenType
 from machine.corpora.usfm_parser_state import UsfmElementType
-from machine.corpora.usfm_token import UsfmToken
+from machine.corpora.usfm_token import UsfmAttribute, UsfmToken
 
 # The cases are in usfm/positions-cases.json, a file shared unchanged with machine and machine.js.
 CASES = json.loads((TEST_DATA_PATH / "usfm" / "positions-cases.json").read_text(encoding="utf-8"))["cases"]
@@ -78,6 +78,22 @@ class _RecordingHandler(UsfmParserHandler):
         self.pieces: List[Tuple[str, int, int]] = []
         self.problems: List[str] = []
         self.cuts: List[int] = []
+        self.outside_text_offsets: List[Tuple[int, int]] = []
+
+    def start_para(
+        self, state: UsfmParserState, marker: str, unknown: bool, attributes: Optional[Sequence[UsfmAttribute]]
+    ) -> None:
+        self.outside_text_offsets.append((state.text_offset, state.text_end_offset))
+
+    def verse(
+        self, state: UsfmParserState, number: str, marker: str, alt_number: Optional[str], pub_number: Optional[str]
+    ) -> None:
+        self.outside_text_offsets.append((state.text_offset, state.text_end_offset))
+
+    def end_char(
+        self, state: UsfmParserState, marker: str, attributes: Optional[Sequence[UsfmAttribute]], closed: bool
+    ) -> None:
+        self.outside_text_offsets.append((state.text_offset, state.text_end_offset))
 
     def got_marker(self, state: UsfmParserState, marker: str) -> None:
         # A paragraph, chapter or book marker with no note or character style open
@@ -107,6 +123,14 @@ def test_parser_text_points_at_its_source(case: dict) -> None:
     handler = _RecordingHandler(case["usfm"])
     UsfmParser(case["usfm"], handler, STYLESHEET, tokens_preserve_whitespace=True).process_tokens()
     assert handler.problems == []
+
+
+def test_text_offsets_are_reset_outside_text_and_opt_break() -> None:
+    usfm = "\\p \\v 1 \\nd a//b\\nd*\\v 2"
+    handler = _RecordingHandler(usfm)
+    UsfmParser(usfm, handler, STYLESHEET, tokens_preserve_whitespace=True).process_tokens()
+    assert handler.outside_text_offsets
+    assert set(handler.outside_text_offsets) == {(-1, -1)}
 
 
 def test_parser_text_with_no_break_space_and_optional_breaks() -> None:

@@ -423,15 +423,19 @@ class UsfmParser:
                 )
                 part_start = 0
 
-                # Replace // with <optbreak/>
-                for part in _OPT_BREAK_SPLITTER.split(text):
-                    self.state.text_offset = token.offset + part_start if verbatim else token.offset
-                    self.state.text_end_offset = self.state.text_offset + len(part) if verbatim else token.end_offset
-                    part_start += len(part)
-                    if part == "//":
-                        self.handler.opt_break(self.state)
-                    else:
-                        self.handler.text(self.state, part)
+                try:
+                    # Replace // with <optbreak/>
+                    for part in _OPT_BREAK_SPLITTER.split(text):
+                        self.state.text_offset = token.offset + part_start if verbatim else token.offset
+                        self.state.text_end_offset = self.state.text_offset + len(part) if verbatim else token.end_offset
+                        part_start += len(part)
+                        if part == "//":
+                            self.handler.opt_break(self.state)
+                        else:
+                            self.handler.text(self.state, part)
+                finally:
+                    self.state.text_offset = -1
+                    self.state.text_end_offset = -1
         elif token_type in {UsfmTokenType.MILESTONE, UsfmTokenType.MILESTONE_END}:
             assert token.marker is not None
             # currently, parse state doesn't need to be update, so just inform the handler about the milestone.
