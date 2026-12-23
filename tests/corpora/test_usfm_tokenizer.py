@@ -4,7 +4,7 @@ from typing import Sequence
 
 from testutils.corpora_test_helpers import USFM_TEST_PROJECT_PATH
 
-from machine.corpora import UsfmToken, UsfmTokenizer, UsfmTokenType
+from machine.corpora import UsfmStylesheet, UsfmToken, UsfmTokenizer, UsfmTokenType
 
 
 def test_tokenize() -> None:
@@ -126,6 +126,14 @@ def _build_single_line_usfm(min_length: int) -> str:
         length += len(part)
         v += 1
     return "".join(parts)
+
+
+def test_attribute_offset_is_the_position_of_the_value_in_the_attribute_text() -> None:
+    usfm = '\\p \\w word|lemma="x" strong="H1"\\w*'
+    tokens = UsfmTokenizer(UsfmStylesheet("usfm.sty")).tokenize(usfm)
+    attributes = next(t for t in tokens if t.type is UsfmTokenType.ATTRIBUTE).attributes
+    assert attributes is not None
+    assert [(a.name, a.value, a.offset) for a in attributes] == [("lemma", "x", 7), ("strong", "H1", 18)]
 
 
 def _read_usfm() -> str:
