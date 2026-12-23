@@ -50,7 +50,7 @@ def test_parse_project_stylesheet_in_project_folder(tmp_path: Path) -> None:
     assert settings.stylesheet.get_tag("zown").style_type == UsfmStyleType.CHARACTER
 
 
-@pytest.mark.parametrize("encoding", ["cp1252", "utf-16", "utf-16-le"])
+@pytest.mark.parametrize("encoding", ["cp1252", "utf-8", "utf-8-sig", "utf-16", "utf-16-le"])
 def test_parse_project_stylesheet_in_project_folder_non_utf8(tmp_path: Path, encoding: str) -> None:
     for name in ["Settings.xml", "Custom.vrs"]:
         shutil.copy(Path(USFM_TEST_PROJECT_PATH) / name, tmp_path / name)
@@ -64,6 +64,21 @@ def test_parse_project_stylesheet_in_project_folder_non_utf8(tmp_path: Path, enc
     assert tag.name == "versión"
     assert tag.style_type is UsfmStyleType.CHARACTER
     assert tag.text_type is UsfmTextType.OTHER
+
+
+@pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+def test_parse_project_stylesheet_in_project_folder_ascii_utf_16_without_bom(tmp_path: Path, encoding: str) -> None:
+    for name in ["Settings.xml", "Custom.vrs"]:
+        shutil.copy(Path(USFM_TEST_PROJECT_PATH) / name, tmp_path / name)
+    (tmp_path / "usfm.sty").write_bytes(
+        "\\Marker zown\n\\Name plain\n\\StyleType Character\n\\TextType Other\n".encode(encoding)
+    )
+
+    settings = FileParatextProjectSettingsParser(tmp_path).parse()
+
+    tag = settings.stylesheet.get_tag("zown")
+    assert tag.name == "plain"
+    assert tag.style_type is UsfmStyleType.CHARACTER
 
 
 def test_parse_custom_stylesheet_overrides_project_stylesheet(tmp_path: Path) -> None:

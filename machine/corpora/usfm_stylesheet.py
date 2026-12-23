@@ -1,9 +1,11 @@
+import codecs
+from io import BytesIO, StringIO
 from pathlib import Path
 from typing import Dict, List, Optional, TextIO, Tuple
 
 import regex as re
 
-from ..utils.file_utils import detect_encoding
+from ..utils.file_utils import detect_encoding_from_stream
 from ..utils.string_utils import parse_float, parse_integer
 from ..utils.typeshed import StrPath
 from .usfm_tag import UsfmJustification, UsfmStyleAttribute, UsfmStyleType, UsfmTag, UsfmTextProperties, UsfmTextType
@@ -135,16 +137,22 @@ _TEXT_PROPERTY_MAPPINGS = {
 
 
 def _read_stylesheet(filename: Path) -> List[Tuple[str, str]]:
-    # cp1252 decodes UTF-16 and UTF-32 without error, so a file with NUL bytes is left to detection
-    encodings = ["utf-8-sig"] if b"\0" in filename.read_bytes() else ["utf-8-sig", "cp1252"]
+    data = filename.read_bytes()
+    # UTF-16 and UTF-32 decode as cp1252, and as UTF-8 when the text is ASCII, so a file with NUL bytes is left to
+    # detection unless a UTF-8 byte order mark names its encoding
+    if data.startswith(codecs.BOM_UTF8):
+        encodings = ["utf-8-sig"]
+    elif b"\0" in data:
+        encodings = []
+    else:
+        encodings = ["utf-8", "cp1252"]
     for encoding in encodings:
         try:
-            with filename.open("r", encoding=encoding) as stream:
-                return _split_stylesheet(stream)
+            return _split_stylesheet(StringIO(data.decode(encoding), newline=None))
         except UnicodeDecodeError:
             pass
-    with filename.open("r", encoding=detect_encoding(filename)) as stream:
-        return _split_stylesheet(stream)
+    encoding = detect_encoding_from_stream(BytesIO(data))
+    return _split_stylesheet(StringIO(data.decode(encoding), newline=None))
 
 
 def _split_stylesheet(stream: TextIO) -> List[Tuple[str, str]]:
