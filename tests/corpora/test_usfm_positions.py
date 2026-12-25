@@ -228,3 +228,65 @@ def test_opt_break_without_preserved_whitespace_and_matching_length_uses_whole_r
         handler = _RecordingHandler(usfm)
         UsfmParser(usfm, handler, STYLESHEET, tokens_preserve_whitespace=False).process_tokens()
         assert handler.pieces == expected
+
+
+def test_legacy_figure_same_length_caption_with_opt_break_gets_whole_token_range() -> None:
+    usfm = "\\p \\fig 12345|s|z|l|c|a//bc|r|\\fig*"
+    handler = _RecordingHandler(usfm)
+    UsfmParser(usfm, handler, STYLESHEET, tokens_preserve_whitespace=True).process_tokens()
+    # The caption token spans " 12345" (7..13) and is replaced by " a//bc" (also length 6).
+    assert handler.pieces[1:] == [(" a", 7, 13), ("//", 7, 13), ("bc", 7, 13)]
+
+
+@pytest.mark.parametrize(
+    ("replacement", "expected"),
+    [
+        (" x//y", [(" x", 4, 9), ("//", 4, 9), ("y", 4, 9)]),
+        (" aaaa//bbbb", [(" aaaa", 4, 9), ("//", 4, 9), ("bbbb", 4, 9)]),
+    ],
+)
+def test_edited_token_text_with_opt_break_gets_whole_token_range(
+    replacement: str, expected: List[Tuple[str, int, int]]
+) -> None:
+    usfm = "\\v 1 a//b"
+    tokens = list(UsfmTokenizer(STYLESHEET).tokenize(usfm, preserve_whitespace=True))
+    text_token = next(t for t in tokens if t.type is UsfmTokenType.TEXT)
+    assert text_token.is_verbatim
+    text_token.text = replacement
+    assert not text_token.is_verbatim
+    handler = _RecordingHandler(usfm)
+    UsfmParser(tokens, handler, STYLESHEET, tokens_preserve_whitespace=True).process_tokens()
+    assert handler.pieces == expected
+
+
+def test_unclosed_milestone_with_tab_replaced_by_space_gets_whole_token_range() -> None:
+    usfm = "\\ts-e\tb//c"
+    tokens = list(UsfmTokenizer(STYLESHEET).tokenize(usfm, preserve_whitespace=False))
+    assert tokens[0].text == "\\ts-e b//c"
+    assert len(tokens[0].text) == len(usfm)
+    assert not tokens[0].is_verbatim
+    handler = _RecordingHandler(usfm)
+    UsfmParser(tokens, handler, STYLESHEET, tokens_preserve_whitespace=False).process_tokens()
+    assert handler.pieces == [("\\ts-e b", 0, 10), ("//", 0, 10), ("c", 0, 10)]
+
+
+def test_unmodified_opt_break_without_preserved_whitespace_slices_per_piece() -> None:
+    usfm = "\\v 1 a//b"
+    tokens = list(UsfmTokenizer(STYLESHEET).tokenize(usfm, preserve_whitespace=False))
+    assert tokens[1].is_verbatim
+    handler = _RecordingHandler(usfm)
+    UsfmParser(tokens, handler, STYLESHEET, tokens_preserve_whitespace=False).process_tokens()
+    assert handler.pieces == [("a", 5, 6), ("//", 6, 8), ("b", 8, 9)]
+
+
+def test_is_verbatim_does_not_affect_equality_and_survives_same_text_assignment() -> None:
+    usfm = "\\v 1 a//b"
+    verbatim_token = list(UsfmTokenizer(STYLESHEET).tokenize(usfm, preserve_whitespace=True))[1]
+    plain_token = UsfmToken(UsfmTokenType.TEXT, None, " a//b", None, None, 1, 5)
+    assert verbatim_token.is_verbatim
+    assert not plain_token.is_verbatim
+    assert verbatim_token == plain_token
+    verbatim_token.text = " a//b"
+    assert verbatim_token.is_verbatim
+    verbatim_token.text = " x//y"
+    assert not verbatim_token.is_verbatim

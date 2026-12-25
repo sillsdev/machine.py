@@ -71,6 +71,9 @@ class UsfmTokenizer:
                     text_token = UsfmToken(UsfmTokenType.TEXT, None, text, None, None, line_num, col_num)
                     text_token.offset = index
                     text_token.end_offset = text_end
+                    text_token._is_verbatim = (preserve_whitespace and text is text_before_attributes) or (
+                        text_end - index == len(text) and text == usfm[index:text_end]
+                    )
                     tokens.append(text_token)
 
                 if attribute_token is not None:
@@ -187,18 +190,22 @@ class UsfmTokenizer:
                 # typing of milestones easiest since the partially typed milestone more be reformatted to have a normal
                 # ending even if it hasn't been typed yet.
                 if not _milestone_ended(usfm, index):
-                    end_of_text = usfm.find("\\", index) if index < len(usfm) - 1 else -1
+                    end_of_text = usfm.find("\\", index) if index < len(usfm) else -1
                     if end_of_text == -1:
                         end_of_text = len(usfm)
                     milestone_text = usfm[index:end_of_text]
                     # add back space that was removed after marker
                     if len(milestone_text) > 0 and milestone_text[0] not in {" ", "|"}:
                         milestone_text = " " + milestone_text
-                    tokens.append(
-                        UsfmToken(
-                            UsfmTokenType.TEXT, None, "\\" + marker + milestone_text, None, None, line_num, col_num
-                        )
+                    milestone_full_text = "\\" + marker + milestone_text
+                    milestone_token = UsfmToken(
+                        UsfmTokenType.TEXT, None, milestone_full_text, None, None, line_num, col_num
                     )
+                    milestone_token._is_verbatim = (
+                        end_of_text - token_start == len(milestone_full_text)
+                        and milestone_full_text == usfm[token_start:end_of_text]
+                    )
+                    tokens.append(milestone_token)
                     index = end_of_text
                 elif tag.style_type == UsfmStyleType.MILESTONE:
                     tokens.append(UsfmToken(UsfmTokenType.MILESTONE, marker, None, end_marker, None, line_num, col_num))

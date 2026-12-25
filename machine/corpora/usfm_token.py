@@ -53,6 +53,7 @@ class UsfmToken:
 
     type: UsfmTokenType
     marker: Optional[str] = None
+    # Changing text to a different value clears is_verbatim so the parser yields the whole token range.
     text: Optional[str] = None
     end_marker: Optional[str] = None
     data: Optional[str] = None
@@ -62,6 +63,17 @@ class UsfmToken:
     offset: int = field(default=-1, compare=False)
     # Python string index just after the source of this token, or -1.
     end_offset: int = field(default=-1, compare=False)
+    _is_verbatim: bool = field(default=False, init=False, repr=False, compare=False)
+
+    @property
+    def is_verbatim(self) -> bool:
+        """True when the parser may slice offset..end_offset per // piece."""
+        return self._is_verbatim
+
+    def __setattr__(self, name: str, value: object) -> None:
+        if name == "text" and "text" in self.__dict__ and value != self.__dict__["text"]:
+            object.__setattr__(self, "_is_verbatim", False)
+        object.__setattr__(self, name, value)
 
     @property
     def nestless_marker(self) -> Optional[str]:

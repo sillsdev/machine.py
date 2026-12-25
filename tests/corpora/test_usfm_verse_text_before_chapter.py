@@ -32,3 +32,9 @@ def test_text_after_non_positive_or_invalid_chapter_and_before_verse_1_is_not_ve
     assert _verse_text("\\c\\p x\\v 1 y") == [("x", False), ("y", True)]
     assert _verse_text("\\c \\p x\\v 1 y") == [("x", False), ("y", True)]
     assert _verse_text("\\id GEN\\c 1\\v 1 a\\c abc\\p x\\v 1 y") == [("a", True), ("x", False), ("y", True)]
+
+
+def test_text_after_leading_invalid_verse_is_not_verse_text() -> None:
+    assert _verse_text("\\v x a\\v 1 b") == [("a", False), ("b", True)]
+    assert _verse_text("\\p\\v x a\\v 1 b") == [("a", False), ("b", True)]
+    assert _verse_text("\\c 1\\p\\v 0 a") == [("a", True)]

@@ -132,6 +132,23 @@ def test_attribute_offset_is_the_position_of_the_value_in_the_attribute_text() -
     assert [(a.name, a.value, a.offset) for a in attributes] == [("lemma", "x", 7), ("strong", "H1", 18)]
 
 
+def test_tokenize_unclosed_milestone_trailing_backslash() -> None:
+    for preserve in (True, False):
+        tokens = UsfmTokenizer().tokenize("\\ts-s\\", preserve_whitespace=preserve)
+        assert [(t.type, t.marker, t.text, t.offset, t.end_offset) for t in tokens] == [
+            (UsfmTokenType.TEXT, None, "\\ts-s", 0, 5),
+            (UsfmTokenType.UNKNOWN, "", None, 5, 6),
+        ]
+
+
+def test_tokenize_unclosed_milestone_keeps_the_next_marker() -> None:
+    for usfm in ("\\p a \\ts-s\\f + \\ft note\\f* b", "\\p a \\ts-s\\v 2 b"):
+        tokens = UsfmTokenizer().tokenize(usfm)
+        assert any(t.type is UsfmTokenType.TEXT and t.text is not None and t.text.rstrip() == "\\ts-s" for t in tokens)
+        assert any(t.type in {UsfmTokenType.NOTE, UsfmTokenType.VERSE} for t in tokens)
+        assert not any(t.text is not None and ("\\f" in t.text or "\\v" in t.text) for t in tokens)
+
+
 def _read_usfm() -> str:
     with (USFM_TEST_PROJECT_PATH / "41MATTes.SFM").open("r", encoding="utf-8-sig", newline="\r\n") as file:
         return file.read()

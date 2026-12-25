@@ -188,7 +188,7 @@ class UsfmParser:
                 verse_ref.book = code
             verse_ref.chapter_num = 1
             verse_ref.verse_num = 0
-            self.state.has_book_or_chapter = True
+            self.state.has_scripture_ref = True
             self.state.verse_offset = 0
 
             # Book start.
@@ -230,7 +230,7 @@ class UsfmParser:
             verse_ref.chapter = token.data
             verse_ref.verse_num = 0
             self.state.chapter_has_verse_zero = False
-            self.state.has_book_or_chapter = True
+            self.state.has_scripture_ref = True
 
             # Verse offset is not zeroed for chapter 1, as it is part of intro
             if verse_ref.chapter_num != 1:
@@ -276,6 +276,7 @@ class UsfmParser:
                 self.state.chapter_has_verse_zero = True
             elif verse_ref.verse_num == -1:  # Ignore invalid verse numbers
                 verse_ref.verse_num = prev_verse_num
+            self.state.has_scripture_ref = True
             self.state.verse_offset = 0
 
             if self.handler is not None:
@@ -397,7 +398,6 @@ class UsfmParser:
         elif token_type == UsfmTokenType.TEXT:
             text = token.text
             assert text is not None
-            source_length = len(text)
             if (
                 (
                     self.state.index == len(self.state.tokens) - 1
@@ -414,13 +414,9 @@ class UsfmParser:
                 if not self.allow_invisible_chars:
                     text = text.replace("~", "\u00A0")
 
-                # With whitespace preserved, the text is a slice of the source when it matches the source range length.
-                # Then each part below gets its own range; otherwise every part gets the whole token range.
-                verbatim = (
-                    self.tokens_preserve_whitespace
-                    and token.offset >= 0
-                    and token.end_offset - token.offset == source_length
-                )
+                # Each part gets its own range only when the tokenizer kept the token verbatim;
+                # otherwise every part gets the whole token range.
+                verbatim = token.is_verbatim
                 part_start = 0
 
                 try:
