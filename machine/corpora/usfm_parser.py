@@ -188,6 +188,7 @@ class UsfmParser:
                 verse_ref.book = code
             verse_ref.chapter_num = 1
             verse_ref.verse_num = 0
+            self.state.has_scripture_ref = True
             self.state.verse_offset = 0
 
             # Book start.
@@ -229,6 +230,7 @@ class UsfmParser:
             verse_ref.chapter = token.data
             verse_ref.verse_num = 0
             self.state.chapter_has_verse_zero = False
+            self.state.has_scripture_ref = True
 
             # Verse offset is not zeroed for chapter 1, as it is part of intro
             if verse_ref.chapter_num != 1:
@@ -274,6 +276,7 @@ class UsfmParser:
                 self.state.chapter_has_verse_zero = True
             elif verse_ref.verse_num == -1:  # Ignore invalid verse numbers
                 verse_ref.verse_num = prev_verse_num
+            self.state.has_scripture_ref = True
             self.state.verse_offset = 0
 
             if self.handler is not None:
@@ -304,9 +307,9 @@ class UsfmParser:
                     category_value_token = self.state.tokens[self.state.index + 2]
                     category_end_token = self.state.tokens[self.state.index + 3]
                     if (
-                        category_token.marker == "esbc"
+                        category_token.marker == "cat"
                         and category_value_token.text is not None
-                        and category_end_token.marker == "esbc*"
+                        and category_end_token.marker == "cat*"
                     ):
                         category = category_value_token.text.strip()
                         self.state.special_token_count += 3
@@ -411,12 +414,26 @@ class UsfmParser:
                 if not self.allow_invisible_chars:
                     text = text.replace("~", "\u00A0")
 
-                # Replace // with <optbreak/>
-                for part in _OPT_BREAK_SPLITTER.split(text):
-                    if part == "//":
-                        self.handler.opt_break(self.state)
-                    else:
-                        self.handler.text(self.state, part)
+                # Each part gets its own range only when the tokenizer kept the token verbatim;
+                # otherwise every part gets the whole token range.
+                verbatim = token.is_verbatim
+                part_start = 0
+
+                try:
+                    # Replace // with <optbreak/>
+                    for part in _OPT_BREAK_SPLITTER.split(text):
+                        self.state.text_offset = token.offset + part_start if verbatim else token.offset
+                        self.state.text_end_offset = (
+                            self.state.text_offset + len(part) if verbatim else token.end_offset
+                        )
+                        part_start += len(part)
+                        if part == "//":
+                            self.handler.opt_break(self.state)
+                        else:
+                            self.handler.text(self.state, part)
+                finally:
+                    self.state.text_offset = -1
+                    self.state.text_end_offset = -1
         elif token_type in {UsfmTokenType.MILESTONE, UsfmTokenType.MILESTONE_END}:
             assert token.marker is not None
             # currently, parse state doesn't need to be update, so just inform the handler about the milestone.

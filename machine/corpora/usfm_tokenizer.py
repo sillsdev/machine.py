@@ -35,14 +35,22 @@ class UsfmTokenizer:
         index = 0
         line_num = 1
         previous_index = 0
+        last_newline_index = -1  # Index of the last "\n" before previous_index, or -1
         while index < len(usfm):
             next_marker_index = usfm.find("\\", index + 1) if index < len(usfm) - 1 else -1
             if next_marker_index == -1:
                 next_marker_index = len(usfm)
 
-            line_num += usfm[previous_index:index].count("\n")
+            token_start = index
+            token_count_before = len(tokens)
 
-            col_num = index - usfm.rfind("\n", 0, index)
+            newlines_before = usfm.count("\n", previous_index, index)
+            if newlines_before > 0:
+                line_num += newlines_before
+                last_newline_index = usfm.rfind("\n", previous_index, index)
+
+            # Column 0 for a token that starts at a newline, as in the C# and TypeScript readers.
+            col_num = 0 if usfm[index] == "\n" else index - last_newline_index
             previous_index = index
 
             # If text, create text token until end or next \
@@ -52,14 +60,25 @@ class UsfmTokenizer:
                 if not preserve_whitespace:
                     text = _regularize_spaces(text)
 
+                text_before_attributes = text
                 attribute_token, text = self._handle_attributes(
                     usfm, preserve_whitespace, tokens, next_marker_index, text, line_num, col_num
                 )
+                # _handle_attributes changes the text only when it takes the attributes that follow a '|'
+                text_end = next_marker_index if text == text_before_attributes else usfm.index("|", index)
 
                 if len(text) > 0:
-                    tokens.append(UsfmToken(UsfmTokenType.TEXT, None, text, None, None, line_num, col_num))
+                    text_token = UsfmToken(UsfmTokenType.TEXT, None, text, None, None, line_num, col_num)
+                    text_token.offset = index
+                    text_token.end_offset = text_end
+                    text_token._is_verbatim = (preserve_whitespace and text is text_before_attributes) or (
+                        text_end - index == len(text) and text == usfm[index:text_end]
+                    )
+                    tokens.append(text_token)
 
                 if attribute_token is not None:
+                    attribute_token.offset = text_end
+                    attribute_token.end_offset = next_marker_index
                     tokens.append(attribute_token)
 
                 index = next_marker_index
@@ -100,9 +119,12 @@ class UsfmTokenizer:
                 prev_token: Optional[UsfmToken] = None
                 if len(tokens) > 0:
                     prev_token = next(
-                        t
-                        for t in reversed(tokens)
-                        if t.type != UsfmTokenType.TEXT or (t.text is not None and t.text.strip() != "")
+                        (
+                            t
+                            for t in reversed(tokens)
+                            if t.type != UsfmTokenType.TEXT or (t.text is not None and t.text.strip() != "")
+                        ),
+                        None,
                     )
                 if (
                     prev_token is not None
@@ -112,6 +134,8 @@ class UsfmTokenizer:
                     # if the last item is an empty text token, remove it so we don't get extra space.
                     if tokens[-1].type == UsfmTokenType.TEXT:
                         tokens.pop()
+                    # The milestone covers its attributes and the closing \*
+                    prev_token.end_offset = index
                     continue
 
             # Multiple whitespace after non-end marker is ok
@@ -166,23 +190,32 @@ class UsfmTokenizer:
                 # typing of milestones easiest since the partially typed milestone more be reformatted to have a normal
                 # ending even if it hasn't been typed yet.
                 if not _milestone_ended(usfm, index):
-                    end_of_text = usfm.find("\\", index) if index < len(usfm) - 1 else -1
+                    end_of_text = usfm.find("\\", index) if index < len(usfm) else -1
                     if end_of_text == -1:
                         end_of_text = len(usfm)
                     milestone_text = usfm[index:end_of_text]
                     # add back space that was removed after marker
                     if len(milestone_text) > 0 and milestone_text[0] not in {" ", "|"}:
                         milestone_text = " " + milestone_text
-                    tokens.append(
-                        UsfmToken(
-                            UsfmTokenType.TEXT, None, "\\" + marker + milestone_text, None, None, line_num, col_num
-                        )
+                    milestone_full_text = "\\" + marker + milestone_text
+                    milestone_token = UsfmToken(
+                        UsfmTokenType.TEXT, None, milestone_full_text, None, None, line_num, col_num
                     )
+                    milestone_token._is_verbatim = (
+                        end_of_text - token_start == len(milestone_full_text)
+                        and milestone_full_text == usfm[token_start:end_of_text]
+                    )
+                    tokens.append(milestone_token)
                     index = end_of_text
                 elif tag.style_type == UsfmStyleType.MILESTONE:
                     tokens.append(UsfmToken(UsfmTokenType.MILESTONE, marker, None, end_marker, None, line_num, col_num))
                 else:
                     tokens.append(UsfmToken(UsfmTokenType.MILESTONE_END, marker, None, None, None, line_num, col_num))
+
+            # Everything this marker added covers the marker and what it read with it
+            for added in tokens[token_count_before:]:
+                added.offset = token_start
+                added.end_offset = index
 
         # Forces a space to be present in tokenization if immediately before a token requiring a preceding CR/LF. This
         # is to ensure that when written to disk and re-read, that tokenization will match. For example,
@@ -219,7 +252,11 @@ class UsfmTokenizer:
                             col_num = len(usfm) + 1
                         else:
                             col_num = len(usfm) + 1 - usfm.rfind("\n", 0, index)
-                        tokens.insert(i, UsfmToken(UsfmTokenType.TEXT, None, " ", None, None, line_num, col_num))
+                        space_token = UsfmToken(UsfmTokenType.TEXT, None, " ", None, None, line_num, col_num)
+                        # No source of its own: an empty range where the next token starts
+                        space_token.offset = cur_token.offset
+                        space_token.end_offset = cur_token.offset
+                        tokens.insert(i, space_token)
                         i += 1
 
         return tokens
@@ -412,10 +449,15 @@ def _find_matching_start_marker(usfm: str, tokens: List[UsfmToken], next_marker_
     if expected_start_marker is None:
         return None
 
-    if expected_start_marker == "" and tokens[-1].type in {
-        UsfmTokenType.MILESTONE,
-        UsfmTokenType.MILESTONE_END,
-    }:
+    if (
+        expected_start_marker == ""
+        and len(tokens) > 0
+        and tokens[-1].type
+        in {
+            UsfmTokenType.MILESTONE,
+            UsfmTokenType.MILESTONE_END,
+        }
+    ):
         return tokens[-1]
 
     nesting_level = 0

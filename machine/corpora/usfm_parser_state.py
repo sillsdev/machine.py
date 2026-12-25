@@ -27,17 +27,35 @@ class UsfmParserElement:
 
 
 class UsfmParserState:
+    """The state of a UsfmParser.
+
+    While the parser calls text or opt_break, text_offset and text_end_offset give the half-open range in the tokenized
+    string that the text came from (Python string indices, code points; for opt_break, the "//"), or -1 outside those
+    calls or when unknown.
+    With whitespace preserved the text equals that slice, except that ~ reads as a no-break space and except for the
+    cases listed at UsfmToken (the legacy figure caption and the unclosed milestone). An unmodified verbatim token
+    slices per // piece even when whitespace is not preserved; non-verbatim tokens (a legacy figure caption, edited
+    text, an unclosed milestone with modified text, or whitespace-normalized text) yield the whole token range for
+    every piece handed to text and opt_break, including the opt_break. Check that the slice equals the text if you
+    need the exact source. Without whitespace preserved the range still covers the source of the text, and the text
+    may be changed.
+    """
+
     def __init__(self, stylesheet: UsfmStylesheet, versification: Versification, tokens: Sequence[UsfmToken]) -> None:
         self._stylesheet = stylesheet
         self._stack: List[UsfmParserElement] = []
         self.verse_ref = VerseRef(versification=versification)
         self.verse_offset = 0
         self.line_number = 1
+        # Source range of the text being handed to text or opt_break, -1 otherwise; see the class docstring.
+        self.text_offset = -1
+        self.text_end_offset = -1
         self.column_number = 0
         self._tokens = tokens
         self.index = -1
         self.special_token = False
         self.chapter_has_verse_zero = False
+        self.has_scripture_ref = False
         self._special_token_count: int = 0
 
     @property
@@ -109,8 +127,9 @@ class UsfmParserState:
 
     @property
     def is_verse_text(self) -> bool:
-        # anything before verse 1 is not verse text, unless the USFM specified verse 0
-        if self.verse_ref.verse_num == 0 and not self.chapter_has_verse_zero:
+        # Anything before verse 1 is not verse text, unless the USFM specified verse 0. Before any book, chapter, or
+        # verse, C#'s reader starts at verse -1 rather than 0, so a fragment such as \p x is verse text.
+        if self.has_scripture_ref and self.verse_ref.verse_num == 0 and not self.chapter_has_verse_zero:
             return False
 
         # Sidebars and notes are not verse text

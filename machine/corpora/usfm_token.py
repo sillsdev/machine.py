@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import List, Optional, Sequence
 
@@ -39,17 +39,45 @@ class UsfmAttribute:
 
 @dataclass
 class UsfmToken:
+    """A token of USFM.
+
+    offset and end_offset are indices into the tokenized string (code points, not UTF-16 units), so
+    tokenized_string[offset:end_offset] is the source. A marker token covers the marker and the data and white space
+    read with it; a milestone covers its attributes and closing \\*. They are not part of equality. With whitespace
+    preserved the tokens tile the source and the text of a token equals that slice, except that ~ reads as a no-break
+    space, and except for three cases: the legacy figure \\fig caption|src|size|loc|copy|text|ref\\fig*, whose parts
+    are re-ordered into attributes; a milestone never closed with \\*, which is read as text with a space added after
+    its marker; and the text between a milestone's marker and its |, which leaves the | and what follows it in no
+    token. Check that the slice equals the text if you need the exact source.
+    """
+
     type: UsfmTokenType
     marker: Optional[str] = None
+    # Changing text to a different value clears is_verbatim so the parser yields the whole token range.
     text: Optional[str] = None
     end_marker: Optional[str] = None
     data: Optional[str] = None
     line_number: int = -1
     column_number: int = -1
+    # Python string index where the source of this token starts, or -1; offset == end_offset when it has none.
+    offset: int = field(default=-1, compare=False)
+    # Python string index just after the source of this token, or -1.
+    end_offset: int = field(default=-1, compare=False)
+    _is_verbatim: bool = field(default=False, init=False, repr=False, compare=False)
+
+    @property
+    def is_verbatim(self) -> bool:
+        """True when the parser may slice offset..end_offset per // piece."""
+        return self._is_verbatim
+
+    def __setattr__(self, name: str, value: object) -> None:
+        if name == "text" and "text" in self.__dict__ and value != self.__dict__["text"]:
+            object.__setattr__(self, "_is_verbatim", False)
+        object.__setattr__(self, name, value)
 
     @property
     def nestless_marker(self) -> Optional[str]:
-        return self.marker[1:] if self.marker is not None and self.marker[0] == "+" else self.marker
+        return self.marker[1:] if self.marker is not None and self.marker.startswith("+") else self.marker
 
     def __post_init__(self) -> None:
         self.attributes: Optional[Sequence[UsfmAttribute]] = None
@@ -110,8 +138,11 @@ class UsfmToken:
 
         self._default_attribute_name = default_attribute_name
         self.attributes = []
-        for i, attr_match in enumerate(_ATTRIBUTE_REGEX.findall(full)):
-            self.attributes.append(UsfmAttribute(attr_match[0], attr_match[1], i))
+        full_start = match.start("full")
+        for attr_match in _ATTRIBUTE_REGEX.finditer(full):
+            self.attributes.append(
+                UsfmAttribute(attr_match.group(1), attr_match.group(2), full_start + attr_match.start(2))
+            )
         return text
 
     def copy_attributes(self, source_token: UsfmToken) -> None:
